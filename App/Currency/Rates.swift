@@ -50,8 +50,35 @@ struct RateSnapshot: Codable {
 }
 
 enum Amount {
-    static func parse(_ text: String, locale: Locale = .current) -> Decimal? {
+    // Arabic decimal and thousands separators are unambiguous even on a phone
+    // configured for another region. Reject mixed separator conventions.
+    private static func localizedInput(_ text: String, locale: Locale) -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let decimal = locale.decimalSeparator ?? "."
+        let group = locale.groupingSeparator ?? ","
+        guard trimmed.contains("٫") || trimmed.contains("٬") else {
+            // A pasted ASCII decimal is unambiguous when the locale uses a
+            // different grouping mark. Keep editing and display on the same scale.
+            if decimal != ".", group != ".", trimmed.contains("."), !trimmed.contains(decimal) {
+                return trimmed.replacingOccurrences(of: ".", with: decimal)
+            }
+            return trimmed
+        }
+        for separator in [decimal, group] where separator != "٫" && separator != "٬" {
+            if trimmed.contains(separator) { return nil }
+        }
+        return trimmed.replacingOccurrences(of: "٫", with: decimal)
+            .replacingOccurrences(of: "٬", with: group)
+    }
+
+    static func parse(_ text: String, locale: Locale = .current) -> Decimal? {
+        guard let input = localizedInput(text, locale: locale), input.utf8.count <= 128 else { return nil }
+        let trimmed = input.unicodeScalars.map { scalar -> String in
+            if scalar.properties.numericType == .decimal, let value = scalar.properties.numericValue {
+                return String(Int(value))
+            }
+            return String(scalar)
+        }.joined()
         let separator = locale.decimalSeparator ?? "."
         let grouping = locale.groupingSeparator ?? ","
         let parts = trimmed.components(separatedBy: separator)
@@ -81,9 +108,8 @@ enum Amount {
     }
 
     static func editableInput(_ text: String, locale: Locale = .current) -> String {
-        guard parse(text, locale: locale) != nil else { return text }
+        guard parse(text, locale: locale) != nil, let trimmed = localizedInput(text, locale: locale) else { return text }
         let grouping = locale.groupingSeparator ?? ","
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return grouping == locale.decimalSeparator ? trimmed : trimmed.replacingOccurrences(of: grouping, with: "")
     }
 

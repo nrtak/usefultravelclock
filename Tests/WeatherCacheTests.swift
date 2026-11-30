@@ -3,6 +3,60 @@ import XCTest
 
 final class WeatherCacheTests: XCTestCase {
     @MainActor
+    func testPortlandMatchesStateAndCountryEvenWhenOregonIsLast() {
+        let city = City(id: "pdx", name: "Portland", country: "USA", region: "OR", timeZoneID: "America/Los_Angeles")
+        let oregon = WeatherLocation(name: "Portland", latitude: 45.52, longitude: -122.68, region: "Oregon", country: "United States", countryCode: "US")
+        let maine = WeatherLocation(name: "Portland", latitude: 43.66, longitude: -70.26, region: "ME", country: "United States", countryCode: "US")
+        let england = WeatherLocation(name: "Portland", latitude: 50.55, longitude: -2.43, region: "England", country: "United Kingdom", countryCode: "GB")
+        let results = [england, maine, oregon]
+        XCTAssertEqual(TripWeatherStore.bestMatch(for: city, in: results), oregon)
+        XCTAssertNil(TripWeatherStore.bestMatch(for: city, in: [england, maine]))
+        let salem = WeatherLocation(name: "Salem", latitude: 44.94, longitude: -123.04,
+                                    timeZoneIdentifier: city.timeZoneID, region: "OR", countryCode: "US")
+        XCTAssertNil(TripWeatherStore.bestMatch(for: city, in: [salem]))
+        XCTAssertEqual(maine.subtitle, "Maine, United States")
+        XCTAssertEqual(TripWeatherStore.savedLocations(matching: "Maine", in: results), [maine])
+    }
+
+    @MainActor
+    func testRepeatedSearchResultsHaveDistinctRowIDs() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let london = WeatherLocation(name: "London", latitude: 51.5, longitude: -0.12)
+        let ontario = WeatherLocation(name: "London", latitude: 42.98, longitude: -81.25)
+        let store = TripWeatherStore(directory: directory, isOffline: { false }, locationSearch: { _ in [london, london, ontario] })
+        let matches = try await store.search("London")
+        XCTAssertEqual(matches, [london, ontario])
+    }
+
+    @MainActor
+    func testFailedLocationUpgradeCanStillRefreshPreviouslySavedCity() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let city = City(id: "tyo", name: "Tokyo", country: "Japan", timeZoneID: "Asia/Tokyo")
+        let place = WeatherLocation(name: "Tokyo", latitude: 35.68, longitude: 139.69)
+        let forecast = sampleForecast(timeZoneIdentifier: city.timeZoneID)
+        try JSONEncoder().encode([city.id: place]).write(to: directory.appendingPathComponent("locations.json"))
+        try JSONEncoder().encode([place.id: forecast]).write(to: directory.appendingPathComponent("forecasts.json"))
+        var received: WeatherLocation?
+        let store = TripWeatherStore(directory: directory, isOffline: { false }, locationSearch: { _ in
+            throw URLError(.timedOut)
+        }, forecastFetch: { location in received = location; return forecast })
+        await store.load(city: city, force: true)
+        XCTAssertEqual(received?.id, place.id)
+        XCTAssertEqual(received?.timeZoneIdentifier, city.timeZoneID)
+        XCTAssertNil(store.errors[city.id])
+        XCTAssertNotNil(store.lastManualRefresh[place.id])
+    }
+
+    func testLocationFromOlderBuildDecodesWithoutRegion() throws {
+        let data = Data(#"{"name":"Tokyo","latitude":35.68,"longitude":139.69}"#.utf8)
+        let place = try JSONDecoder().decode(WeatherLocation.self, from: data)
+        XCTAssertEqual(place.fullLabel, "Tokyo")
+    }
+
+    @MainActor
     func testForecastFreshnessAndDiskFailureAreSeparateFromNetworkFailure() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -87,7 +141,10 @@ extension WeatherCacheTests {
     func testLocationSaveFailureDoesNotBlockLiveWeatherAndCanRecover() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
-        try Data([1]).write(to: directory) // Force both cache writes to fail.
+        // Fail only the location write. A saved forecast alone cannot mark the city ready.
+        let blockedLocationFile = directory.appendingPathComponent("locations.json")
+        try FileManager.default.createDirectory(at: blockedLocationFile, withIntermediateDirectories: true)
+        try Data([1]).write(to: blockedLocationFile.appendingPathComponent("occupied"))
         let city = City(id: "springfield-il", name: "Springfield", country: "United States", region: "Illinois", timeZoneID: "America/Chicago")
         let place = WeatherLocation(name: city.name, latitude: 39.78, longitude: -89.65)
         let forecast = sampleForecast(timeZoneIdentifier: city.timeZoneID)
@@ -104,15 +161,17 @@ extension WeatherCacheTests {
         XCTAssertNil(store.errors[city.id])
         XCTAssertNil(store.errors[place.id])
         XCTAssertTrue(store.locationCacheWriteFailed)
-        XCTAssertTrue(store.cacheWriteFailures.contains(place.id))
+        XCTAssertTrue(store.cacheWriteFailures.isEmpty)
+        XCTAssertFalse(store.isSavedForOffline(place))
         XCTAssertTrue(store.loading.isEmpty)
         XCTAssertTrue(store.status(for: place, offline: false).contains("could not save"))
 
-        try FileManager.default.removeItem(at: directory)
+        try FileManager.default.removeItem(at: blockedLocationFile)
         await store.load(city: city, force: true)
         XCTAssertFalse(store.locationCacheWriteFailed)
         XCTAssertTrue(store.cacheWriteFailures.isEmpty)
         XCTAssertEqual(fetches, 2)
+        XCTAssertTrue(store.isSavedForOffline(place))
         XCTAssertEqual(queries.count, 1, "Reuse the resolved location on retry")
         let reopened = TripWeatherStore(directory: directory, isOffline: { true })
         XCTAssertEqual(reopened.locations[city.id]?.id, place.id)

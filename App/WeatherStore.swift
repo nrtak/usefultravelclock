@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 import WeatherKit
 import MapKit
 import CoreLocation
@@ -15,6 +14,14 @@ struct WeatherLocation: Codable, Identifiable, Equatable {
     let latitude: Double
     let longitude: Double
     var timeZoneIdentifier: String? = nil
+    var region: String? = nil
+    var country: String? = nil
+    var countryCode: String? = nil
+    var subtitle: String {
+        let area = countryCode == "US" ? region.map(CitySearch.usStateName(for:)) : region
+        return [area, country].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+    var fullLabel: String { subtitle.isEmpty ? name : name + ", " + subtitle }
     var location: CLLocation { CLLocation(latitude: latitude, longitude: longitude) }
 }
 struct CachedWeather: Codable {
@@ -75,8 +82,6 @@ struct CachedWeather: Codable {
     @Published private(set) var loading = Set<String>()
     @Published private(set) var attribution: WeatherAttribution?
     @Published private(set) var credit = WeatherCredit.fallback
-    @Published private(set) var lightMarkData: Data?
-    @Published private(set) var darkMarkData: Data?
     private var cityLoads: [String: Task<Void, Never>] = [:]
     private var attributionLoading = false
     private var attributionAttempt: Date?
@@ -99,30 +104,20 @@ struct CachedWeather: Codable {
         if let data = try? Data(contentsOf: self.directory.appendingPathComponent("forecasts.json")), let saved = try? JSONDecoder().decode([String: CachedWeather].self, from: data) { cache = saved }
         if let data = try? Data(contentsOf: self.directory.appendingPathComponent("locations.json")), let saved = try? JSONDecoder().decode([String: WeatherLocation].self, from: data) { locations = saved }
         if let data = try? Data(contentsOf: self.directory.appendingPathComponent("attribution.json")), let saved = try? JSONDecoder().decode(WeatherCredit.self, from: data) { credit = saved }
-        lightMarkData = try? Data(contentsOf: self.directory.appendingPathComponent("mark-light.image"))
-        darkMarkData = try? Data(contentsOf: self.directory.appendingPathComponent("mark-dark.image"))
     }
     func loadAttribution() async {
         guard !attributionLoading, !isOffline() else { return }
         if let attempt = attributionAttempt, Date().timeIntervalSince(attempt) >= 0,
-           Date().timeIntervalSince(attempt) < ((attribution == nil || lightMarkData == nil || darkMarkData == nil) ? 60 : 1800) { return }
+           Date().timeIntervalSince(attempt) < (attribution == nil ? 60 : 1800) { return }
         attributionLoading = true; attributionAttempt = Date()
         defer { attributionLoading = false }
         do {
             let value = try await service.attribution
             attribution = value
-            credit = WeatherCredit(legalURL: value.legalPageURL, lightMarkURL: value.combinedMarkLightURL, darkMarkURL: value.combinedMarkDarkURL)
+            credit = WeatherCredit(legalURL: value.legalPageURL)
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             if let data = try? JSONEncoder().encode(credit) {
                 try? data.write(to: directory.appendingPathComponent("attribution.json"), options: [.atomic, .completeFileProtection])
-            }
-            // Cache the unmodified official marks for both appearances.
-            for (name, url) in [("light", value.combinedMarkLightURL), ("dark", value.combinedMarkDarkURL)] {
-                guard let (data, response) = try? await URLSession.shared.data(from: url),
-                      (response as? HTTPURLResponse)?.statusCode == 200,
-                      UIImage(data: data) != nil else { continue }
-                if name == "light" { lightMarkData = data } else { darkMarkData = data }
-                try? data.write(to: directory.appendingPathComponent("mark-" + name + ".image"), options: [.atomic, .completeFileProtection])
             }
         } catch {
             // Never remove attribution or the source link on an offline/error path.
@@ -140,18 +135,53 @@ struct CachedWeather: Codable {
         if isOffline() && locations[city.id] == nil { errors[city.id] = "Offline · no saved weather location. Choose and refresh this city before traveling."; return }
         errors[city.id] = nil
         loading.insert(city.id); defer { loading.remove(city.id) }
+        let previous = locations[city.id]
         do {
             let location: WeatherLocation
-            if var found = locations[city.id] { found.timeZoneIdentifier = city.timeZoneID; location = found; locations[city.id] = found }
+            if var saved = previous, saved.country != nil || isOffline() {
+                saved.timeZoneIdentifier = saved.timeZoneIdentifier ?? city.timeZoneID
+                location = saved
+                locations[city.id] = saved
+            }
             else {
-                let matches = try await search(city.label)
-                guard let found = matches.first else { throw CocoaError(.fileReadUnknown) }
-                var named = found; named.timeZoneIdentifier = city.timeZoneID
+                let matches = try await catalogLocations(for: city)
+                guard var named = Self.bestMatch(for: city, in: matches) else { throw CocoaError(.fileReadUnknown) }
+                named.timeZoneIdentifier = named.timeZoneIdentifier ?? city.timeZoneID
+                named.country = named.country ?? city.country
+                named.region = named.region ?? city.region
                 location = named; locations[city.id] = named
             }
-            persistLocations()
+            if location != previous || locationCacheWriteFailed { persistLocations() }
             await refresh(location, force: force)
-        } catch { errors[city.id] = "Couldn’t find this city. Try location search." }
+        } catch {
+            if let previous, cache[previous.id] != nil {
+                var saved = previous
+                saved.timeZoneIdentifier = saved.timeZoneIdentifier ?? city.timeZoneID
+                await refresh(saved, force: force)
+            } else {
+                errors[city.id] = "Couldn’t confirm this city. Search for it and select the matching location."
+            }
+        }
+    }
+    // The clock catalog uses English city names. Ask for the same language
+    // when matching automatically; typed searches keep the device's language.
+    private func catalogLocations(for city: City) async throws -> [WeatherLocation] {
+        if let locationSearch { return try await locationSearch(city.label) }
+        let english = Locale(identifier: "en_US")
+        let places: [CLPlacemark]
+        if #available(iOS 26.0, *), let request = MKGeocodingRequest(addressString: city.label) {
+            request.preferredLocale = english
+            let items = try await request.mapItems
+            places = items.map(\.placemark)
+        } else {
+            places = try await CLGeocoder().geocodeAddressString(city.label, in: nil, preferredLocale: english)
+        }
+        return places.compactMap { place in
+            guard let coordinate = place.location?.coordinate, let name = place.locality ?? place.name else { return nil }
+            return WeatherLocation(name: name, latitude: coordinate.latitude, longitude: coordinate.longitude,
+                                   timeZoneIdentifier: place.timeZone?.identifier, region: place.administrativeArea,
+                                   country: place.country, countryCode: place.isoCountryCode)
+        }
     }
     func search(_ query: String) async throws -> [WeatherLocation] {
         if isOffline() {
@@ -164,11 +194,19 @@ struct CachedWeather: Codable {
             request.naturalLanguageQuery = query
             request.resultTypes = .address
             let response = try await MKLocalSearch(request: request).start()
-            results = response.mapItems.prefix(8).map { WeatherLocation(name: $0.name ?? query, latitude: $0.placemark.coordinate.latitude, longitude: $0.placemark.coordinate.longitude, timeZoneIdentifier: $0.placemark.timeZone?.identifier) }
+            results = response.mapItems.prefix(8).map { item in
+                let place = item.placemark
+                return WeatherLocation(name: place.locality ?? item.name ?? query,
+                                       latitude: place.coordinate.latitude, longitude: place.coordinate.longitude,
+                                       timeZoneIdentifier: place.timeZone?.identifier, region: place.administrativeArea,
+                                       country: place.country, countryCode: place.isoCountryCode)
+            }
         }
-        for place in results { locations[place.id] = place }
+        var seen = Set<String>()
+        let unique = results.filter { seen.insert($0.id).inserted }
+        for place in unique { locations[place.id] = place }
         persistLocations()
-        return results
+        return unique
     }
     func refresh(_ place: WeatherLocation, force: Bool = false) async {
         guard !loading.contains(place.id) else { return }
@@ -203,20 +241,58 @@ struct CachedWeather: Codable {
         } catch { cacheWriteFailures.insert(place.id) }
         if manuallyRefreshed { lastManualRefresh[place.id] = forecast.fetchedAt }
     }
+    func isSavedForOffline(_ place: WeatherLocation) -> Bool {
+        cache[place.id] != nil && !locationCacheWriteFailed && !cacheWriteFailures.contains(place.id)
+    }
     func status(for place: WeatherLocation, now: Date = Date(), offline: Bool) -> String {
         guard let saved = cache[place.id] else { return offline ? "Offline · no saved forecast" : "No saved forecast · refresh while connected" }
-        if locationCacheWriteFailed || cacheWriteFailures.contains(place.id) { return "Updated for this session · could not save for offline use" }
+        if !isSavedForOffline(place) { return "Updated for this session · could not save for offline use" }
         if offline { return now.timeIntervalSince(saved.fetchedAt) < 0 || now.timeIntervalSince(saved.fetchedAt) >= 1800 ? "Offline · older forecast; refresh when connected" : "Offline · recently saved forecast" }
         if errors[place.id] != nil { return "Refresh failed · cached forecast" }
         if now.timeIntervalSince(saved.fetchedAt) < 0 || now.timeIntervalSince(saved.fetchedAt) >= 1800 { return "Cached forecast · refresh for current weather" }
         return "Recently updated forecast"
     }
+    private static let regionCodes: [String: String] = {
+        let english = Locale(identifier: "en_US")
+        var codes = ["usa": "US", "uk": "GB", "uae": "AE", "turkey": "TR"]
+        for region in Locale.Region.isoRegions {
+            if let name = english.localizedString(forRegionCode: region.identifier) {
+                codes[name.lowercased()] = region.identifier
+            }
+        }
+        return codes
+    }()
+
+    static func bestMatch(for city: City, in matches: [WeatherLocation]) -> WeatherLocation? {
+        let expectedCode = regionCodes[city.country.lowercased()] ?? city.country.uppercased()
+        let names = [city.name] + (city.aliases ?? [])
+        var best: WeatherLocation?
+        var highest = 0
+        for place in matches {
+            let sameZone = place.timeZoneIdentifier == city.timeZoneID
+            let code = place.countryCode ?? place.country.flatMap { regionCodes[$0.lowercased()] }
+            if let code, code != expectedCode,
+               !(city.cityState == true && sameZone) { continue }
+            guard names.contains(where: {
+                $0.compare(place.name, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]) == .orderedSame
+            }) else { continue }
+            var score = sameZone ? 2 : 1
+            if expectedCode == "US", let state = city.region, let candidate = place.region {
+                guard CitySearch.usStateName(for: state).caseInsensitiveCompare(CitySearch.usStateName(for: candidate)) == .orderedSame else { continue }
+                score += 2
+            }
+            if code == expectedCode { score += 1 }
+            if score > highest { highest = score; best = place }
+        }
+        return best
+    }
+
     static func savedLocations(matching query: String, in values: [WeatherLocation]) -> [WeatherLocation] {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         var seen = Set<String>()
         return values.filter {
-            (query.isEmpty || $0.name.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil) && seen.insert($0.id).inserted
-        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            (query.isEmpty || $0.fullLabel.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil) && seen.insert($0.id).inserted
+        }.sorted { $0.fullLabel.localizedStandardCompare($1.fullLabel) == .orderedAscending }
     }
     private func persistLocations() {
         do {

@@ -1,12 +1,6 @@
 name: Upload to TestFlight
 on:
   workflow_dispatch:
-    inputs:
-      runner:
-        description: Mac runner
-        type: choice
-        default: macos-26
-        options: [macos-26, macos-26-intel]
   push:
     branches: [release/testflight-trip-notes]
 permissions:
@@ -16,12 +10,14 @@ concurrency:
   cancel-in-progress: false
 jobs:
   upload:
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    runs-on: xcode-27
     timeout-minutes: 40
     env:
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     steps:
       - uses: actions/checkout@v4
+      - name: Select Xcode 27 and verify iOS 27 SDKs
+        run: python3 scripts/verify-toolchain.py
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Prepare signing
@@ -62,9 +58,22 @@ jobs:
             -archivePath "$RUNNER_TEMP/UsefulTravelClock.xcarchive" \
             CURRENT_PROJECT_VERSION="$((1000 + GITHUB_RUN_NUMBER))" \
             archive | tee archive.log
-      - name: Check encryption declaration
+      - name: Check archived SDKs and encryption declaration
         run: |
-          test "$(/usr/libexec/PlistBuddy -c 'Print :ITSAppUsesNonExemptEncryption' "$RUNNER_TEMP/UsefulTravelClock.xcarchive/Products/Applications/UsefulTravelClock.app/Info.plist")" = "false"
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, plistlib, re
+          app = Path(os.environ['RUNNER_TEMP']) / 'UsefulTravelClock.xcarchive/Products/Applications/UsefulTravelClock.app'
+          for bundle in (app, app / 'PlugIns/UsefulTravelClockWidget.appex'):
+              with (bundle / 'Info.plist').open('rb') as file:
+                  info = plistlib.load(file)
+              sdk = info.get('DTSDKName', '')
+              if not re.fullmatch(r'iphoneos27\.\d+(?:\.\d+)?', sdk):
+                  raise SystemExit(f'{bundle.name} was not built with iOS SDK 27: {sdk}')
+              if bundle == app and info.get('ITSAppUsesNonExemptEncryption') is not False:
+                  raise SystemExit('Missing or incorrect non-exempt encryption declaration.')
+              print(f'{bundle.name}: {sdk}')
+          PY
       - name: Export IPA
         run: |
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/UsefulTravelClock.xcarchive" \

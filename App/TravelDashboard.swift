@@ -220,13 +220,14 @@ struct TravelDashboard: View {
         clock.comparisonCities(destinationID: destinationID)
     }
     private var world: some View {
-        ScrollView {
-            TripVisibleTimeline(interval: 30, enabled: phase == .active && ((tab == DashboardTab.time.rawValue && !hasModal && !editingTabs) || (tool == .world && picker == nil && !editingTabs))) { context in
-                let date = context.date.addingTimeInterval(shift * 3600)
+        TripVisibleTimeline(interval: 30, enabled: phase == .active && ((tab == DashboardTab.time.rawValue && !hasModal && !editingTabs) || (tool == .world && picker == nil && !editingTabs))) { context in
+            let date = context.date.addingTimeInterval(shift * 3600)
+            let timeWidth = typeSize < .xxLarge ? alignedComparisonTimeWidth(at: date) : comparisonTimeWidth
+            ScrollView {
                 VStack(spacing: 20) {
                     primaryClock(role: "Home", name: clock.homeMode == .manual ? clock.homeCity?.name ?? "Home" : "Device time",
                                  location: clock.homeMode == .manual ? clock.homeCity?.clockLocationLabel ?? "Choose a city" : "Device time zone",
-                                 zone: clock.homeTimeZoneID, at: date, selection: "home")
+                                 zone: clock.homeTimeZoneID, at: date, timeWidth: timeWidth, selection: "home")
                         .padding(12).background {
                             TripCardBackground(accent: .indigo)
                         }
@@ -247,24 +248,28 @@ struct TravelDashboard: View {
                         }
                         primaryClock(role: "", name: destination?.name ?? "Choose city",
                                      location: destination?.clockLocationLabel ?? "Choose a city", zone: destination?.timeZoneID,
-                                     at: date, selection: "destination")
+                                     at: date, timeWidth: timeWidth, selection: "destination")
                         ForEach(comparisonCities) { city in
                             Divider()
-                            reorderableCity(city, at: date)
+                            reorderableCity(city, at: date, timeWidth: timeWidth)
                         }
                     }.tripPanel(accent: .indigo)
                 }.padding(12)
-            }
-        }.scrollBounceBehavior(.basedOnSize)
+            }.scrollBounceBehavior(.basedOnSize)
             .background(Color(.systemGroupedBackground))
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                comparisonControls.padding(.horizontal, 12).padding(.vertical, 8)
+                comparisonControls(at: date).padding(.horizontal, 12).padding(.vertical, 8)
                     .background(.regularMaterial)
             }
-            .navigationBarTitleDisplayMode(.inline)
+        }.navigationBarTitleDisplayMode(.inline)
     }
-    private var comparisonControls: some View {
-        VStack(alignment: .leading, spacing: 4) {
+    private func comparisonControls(at date: Date) -> some View {
+        let name = clock.homeMode == .manual ? clock.homeCity?.name ?? "Home" : "Device time"
+        let zone = clock.homeTimeZoneID
+        let weekday = date.formatted(Date.FormatStyle(timeZone: TimeEngine.zone(zone)).weekday(.abbreviated))
+        let reference = "\(name) · \(weekday), \(time(date, zone: zone))"
+        let direction = shift == 0 ? "Live time" : "\(abs(shift).formatted()) \(abs(shift) == 1 ? "hour" : "hours") \(shift > 0 ? "later" : "earlier")"
+        return VStack(alignment: .leading, spacing: 4) {
             ViewThatFits(in: .horizontal) {
                 HStack {
                     Text("Compare times").font(.headline).fixedSize()
@@ -282,10 +287,11 @@ struct TravelDashboard: View {
                         .offset(y: 4).allowsHitTesting(false).accessibilityHidden(true)
                 }
                 .accessibilityLabel("Compare city times")
-                .accessibilityValue(shift == 0 ? "Now, zero hours" : "\(shift.formatted()) hours from now")
-            Text(shift == 0 ? "Live time" : "\(abs(shift).formatted()) \(abs(shift) == 1 ? "hour" : "hours") \(shift > 0 ? "later" : "earlier")")
+                .accessibilityValue("\(reference), \(direction)")
+            Text(reference)
                 .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityHidden(true)
         }.tripPanel()
     }
     private var returnToNowButton: some View {
@@ -293,9 +299,9 @@ struct TravelDashboard: View {
     }
 
     @ViewBuilder
-    private func reorderableCity(_ city: City, at date: Date) -> some View {
+    private func reorderableCity(_ city: City, at date: Date, timeWidth: CGFloat) -> some View {
         if editingCities {
-            comparisonCityRow(city, at: date)
+            comparisonCityRow(city, at: date, timeWidth: timeWidth)
                 .draggable(city.id)
                 .dropDestination(for: String.self) { items, _ in
                     guard items.count == 1, let moved = items.first else { return false }
@@ -307,7 +313,7 @@ struct TravelDashboard: View {
                     Button("Change city") { picker = "city:" + city.id }
                 }
         } else {
-            comparisonCityRow(city, at: date)
+            comparisonCityRow(city, at: date, timeWidth: timeWidth)
                 .onLongPressGesture(minimumDuration: 0.6) {
                     editingCities = true
                     cityEditFeedback += 1
@@ -316,7 +322,7 @@ struct TravelDashboard: View {
                 .accessibilityAction(named: "Change city") { picker = "city:" + city.id }
         }
     }
-    private func comparisonCityRow(_ city: City, at date: Date) -> some View {
+    private func comparisonCityRow(_ city: City, at date: Date, timeWidth: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if editingCities {
                 HStack {
@@ -327,7 +333,7 @@ struct TravelDashboard: View {
                     }.tripButtonStyle().accessibilityLabel("Change " + city.name)
                 }
             }
-            comparisonClockContent(name: city.name, location: city.clockLocationLabel, zone: city.timeZoneID, at: date)
+            comparisonClockContent(name: city.name, location: city.clockLocationLabel, zone: city.timeZoneID, at: date, timeWidth: timeWidth)
         }
         .contentShape(Rectangle())
         .rotationEffect(.degrees(editingCities && !reduceMotion ? 0.5 : 0))
@@ -341,11 +347,11 @@ struct TravelDashboard: View {
         guard let index = cities.firstIndex(where: { $0.id == id }), cities.indices.contains(index + offset) else { return }
         clock.moveComparisonCity(id, to: cities[index + offset].id, destinationID: destinationID)
     }
-    private func primaryClock(role: String, name: String, location: String, zone: String?, at date: Date, selection: String) -> some View {
+    private func primaryClock(role: String, name: String, location: String, zone: String?, at date: Date, timeWidth: CGFloat, selection: String) -> some View {
         Button { picker = selection } label: {
             VStack(alignment: .leading, spacing: 6) {
                 if !role.isEmpty { clockRole(role) }
-                comparisonClockContent(name: name, location: location, zone: zone, at: date, showsOffset: selection != "home")
+                comparisonClockContent(name: name, location: location, zone: zone, at: date, timeWidth: timeWidth, showsOffset: selection != "home")
             }.padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
         }.buttonStyle(.plain)
@@ -366,14 +372,14 @@ struct TravelDashboard: View {
         let measured = zones.map { (time(date, zone: $0) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
         return max(comparisonTimeWidth, measured.rounded(.up) + 4)
     }
-    private func comparisonClockContent(name: String, location: String, zone: String?, at date: Date, showsOffset: Bool = true) -> some View {
+    private func comparisonClockContent(name: String, location: String, zone: String?, at date: Date, timeWidth: CGFloat, showsOffset: Bool = true) -> some View {
         ViewThatFits(in: .horizontal) {
             if typeSize < .xxLarge {
                 HStack(spacing: 12) {
                     comparisonCityHeading(name: name, location: location, zone: zone, at: date, showsOffset: showsOffset)
                         .frame(minWidth: 100, maxWidth: .infinity, alignment: .leading)
                     comparisonClockReading(zone: zone, at: date, alignment: .trailing)
-                        .frame(width: alignedComparisonTimeWidth(at: date), alignment: .trailing)
+                        .frame(width: timeWidth, alignment: .trailing)
                     comparisonAnalogClock(zone: zone, at: date)
                 }
             }

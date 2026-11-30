@@ -37,6 +37,55 @@ final class CurrencyTests: XCTestCase {
         XCTAssertEqual(Amount.parse("0", locale: Locale(identifier: "en_US")), 0)
     }
 
+    func testLocalDigitsWorkWhenEnteringAndPastingPrices() {
+        let us = Locale(identifier: "en_US")
+        let arabic = Locale(identifier: "ar_EG")
+        for locale in [us, arabic, Locale(identifier: "de_DE")] {
+            let price = "١٬٢٣٤٫٥٠"
+            let editable = Amount.editableInput(price, locale: locale)
+            XCTAssertEqual(Amount.parse(price, locale: locale), Decimal(string: "1234.50"))
+            XCTAssertEqual(Amount.parse(Amount.groupedInput(editable, locale: locale), locale: locale), Decimal(string: "1234.50"))
+            XCTAssertTrue(editable.hasSuffix("٥٠"))
+            XCTAssertNil(Amount.parse("١٢٬٣٤٫٥٠", locale: locale))
+        }
+        XCTAssertEqual(Amount.parse("١٢٫٥٠", locale: us), Amount.parse("12.50", locale: us))
+        XCTAssertEqual(Amount.parse("۱۲۳", locale: us), 123)
+        XCTAssertEqual(Amount.parse("५६", locale: us), 56)
+        XCTAssertNil(Amount.parse("½", locale: us))
+        XCTAssertNil(Amount.parse("1.2٫3", locale: us))
+    }
+
+    func testPastedDecimalPointKeepsValueWhenFrenchFieldLosesFocus() {
+        let french = Locale(identifier: "fr_FR")
+        let input = "1234.50"
+        let grouping = french.groupingSeparator ?? "\u{202f}"
+        XCTAssertEqual(Amount.editableInput(input, locale: french), "1234,50")
+        let display = Amount.groupedInput(input, locale: french)
+        XCTAssertEqual(display, "1" + grouping + "234,50")
+        XCTAssertEqual(Amount.parse(display, locale: french), Decimal(string: "1234.5"))
+        XCTAssertNil(Amount.parse("1,23.45", locale: french))
+        XCTAssertNil(Amount.parse(input, locale: Locale(identifier: "de_DE")))
+    }
+
+    @MainActor
+    func testFailedRateSaveCanBeRetriedOfflineBeforeReopening() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let url = directory.appendingPathComponent("rates.json")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try Data([1]).write(to: directory)
+        var offline = false
+        let store = ConverterStore(cacheURL: url, service: StubService(snapshot: snapshot), isOffline: { offline })
+        await store.refresh(force: true)
+        XCTAssertTrue(store.cacheWriteFailed)
+        offline = true
+        try FileManager.default.removeItem(at: directory)
+        store.retrySavingRates()
+        XCTAssertFalse(store.cacheWriteFailed)
+        let reopened = ConverterStore(cacheURL: url, service: FailedService(), isOffline: { true })
+        XCTAssertEqual(reopened.snapshot?.multiplier(from: "EUR", to: "JPY"), 200)
+        XCTAssertEqual(reopened.snapshot?.fetchedAt, snapshot.fetchedAt)
+    }
+
     func testGroupedPastedAmountsAndMalformedSeparators() {
         let us = Locale(identifier: "en_US")
         XCTAssertEqual(Amount.parse("1,234,567.8900", locale: us), Decimal(string: "1234567.89"))

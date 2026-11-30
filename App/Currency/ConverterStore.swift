@@ -127,6 +127,7 @@ final class ConverterStore: ObservableObject {
 
     func refresh(force: Bool = false) async {
         guard !isLoading else { return }
+        if cacheWriteFailed { retrySavingRates() }
         if !force, let snapshot, (0..<(12 * 3600)).contains(Date().timeIntervalSince(snapshot.fetchedAt)), !updateFailed { return }
         guard !isOffline() else { updateFailed = true; return }
         isLoading = true
@@ -144,12 +145,21 @@ final class ConverterStore: ObservableObject {
             usingBundledRates = false
             updateFailed = false
             if force { lastManualRefresh = Date() }
-            do {
-                try FileManager.default.createDirectory(at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try JSONEncoder().encode(next).write(to: cacheURL, options: .atomic)
-                cacheWriteFailed = false
-            } catch { cacheWriteFailed = true }
+            persist(next)
         } catch { updateFailed = true }
+    }
+
+    func retrySavingRates() {
+        guard cacheWriteFailed, let snapshot else { return }
+        persist(snapshot)
+    }
+
+    private func persist(_ snapshot: RateSnapshot) {
+        do {
+            try FileManager.default.createDirectory(at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONEncoder().encode(snapshot).write(to: cacheURL, options: .atomic)
+            cacheWriteFailed = false
+        } catch { cacheWriteFailed = true }
     }
 }
 

@@ -36,7 +36,7 @@ struct TripWeatherCard: View {
                         Text("Weather").font(.headline)
                         Text("View forecast").font(.subheadline.weight(.semibold)).foregroundStyle(.blue)
                     }
-                }.buttonStyle(.plain).accessibilityLabel("More weather")
+                }.buttonStyle(.plain).accessibilityLabel("View forecast")
                 Spacer(minLength: 4)
             }
             (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))) { column("Home", city: home); column("Destination", city: destination) }
@@ -73,12 +73,7 @@ struct TripWeatherCard: View {
 }
 struct WeatherCreditView: View {
     @EnvironmentObject private var weather: TripWeatherStore
-    @Environment(\.colorScheme) private var scheme
     @ObservedObject private var connection = TripConnectionStore.shared
-    private var mark: UIImage? {
-        let data = scheme == .dark ? weather.darkMarkData : weather.lightMarkData
-        return data.flatMap { UIImage(data: $0) }
-    }
     var body: some View {
         Link(destination: weather.credit.legalURL) {
             ViewThatFits(in: .horizontal) {
@@ -93,13 +88,9 @@ struct WeatherCreditView: View {
             if !offline { Task { await weather.loadAttribution() } }
         }
     }
-    @ViewBuilder
     private var brand: some View {
-        if let mark {
-            Image(uiImage: mark).resizable().scaledToFit().frame(width: 90, height: 20).accessibilityHidden(true)
-        } else {
-            Text("Apple Weather").font(.subheadline.weight(.medium)).foregroundStyle(.primary)
-        }
+        Image("AppleWeatherMark").renderingMode(.original).resizable()
+            .scaledToFit().frame(width: 90, height: 20).accessibilityHidden(true)
     }
 }
 
@@ -211,7 +202,14 @@ struct TripWeatherSearchView: View {
                 else {
                     ForEach(matches) { place in
                         Button { choose(place) } label: {
-                            HStack { Text(place.name); Spacer(); Image(systemName: "plus.circle") }.frame(minHeight: 44)
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(place.name)
+                                    if !place.subtitle.isEmpty { Text(place.subtitle).font(.subheadline).foregroundStyle(.secondary) }
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").accessibilityHidden(true)
+                            }.frame(minHeight: 44)
                         }.buttonStyle(.plain)
                     }
                 }
@@ -224,14 +222,21 @@ struct TripWeatherSearchView: View {
         .onDisappear { request.cancel(); busy = false }
     }
     private func cityButton(_ city: City) -> some View {
-        Button { loadCity(city) } label: {
-            Text(city.name).lineLimit(1).minimumScaleFactor(0.9).frame(maxWidth: .infinity, minHeight: 36)
-        }.buttonStyle(.bordered).tint(selected?.id == weather.locations[city.id]?.id ? .blue : .gray)
+        let isSelected = selected != nil && selected?.id == weather.locations[city.id]?.id
+        let sameName = home != nil && destination != nil && home?.name == destination?.name && home?.id != destination?.id
+        return Button { loadCity(city) } label: {
+            Text(sameName ? city.shortLabel : city.name).frame(maxWidth: .infinity, minHeight: 44)
+        }.buttonStyle(.bordered).tint(isSelected ? .blue : .gray)
+            .accessibilityLabel(city.label)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
     private func forecast(_ place: WeatherLocation, now: Date) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(place.name).font(.title3.weight(.bold)).lineLimit(1).minimumScaleFactor(0.9)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(place.name).font(.title3.weight(.bold))
+                    if !place.subtitle.isEmpty { Text(place.subtitle).font(.subheadline).foregroundStyle(.secondary) }
+                }
                 Spacer()
                 Button { refreshSelected(place) } label: {
                     if weather.loading.contains(place.id) { ProgressView().frame(width: 44, height: 44) }
@@ -251,12 +256,13 @@ struct TripWeatherSearchView: View {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 2) {
                         TripRefreshStamp(success: weather.lastManualRefresh[place.id], fallback: "Last fetched " + result.fetchedAt.formatted(date: .abbreviated, time: .shortened))
-                        TripVisibleTimeline(interval: 60) { context in Text(weather.status(for: place, now: context.date, offline: connection.isOffline)) }
+                        Text(weather.status(for: place, now: now, offline: connection.isOffline))
                     }.font(.footnote).foregroundStyle(.secondary)
                     Spacer(minLength: 4)
                 }
                 forecastPicker
-                Text(result.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)).map { "Local time · " + $0.identifier.replacingOccurrences(of: "_", with: " ") } ?? "Forecast times shown in UTC").font(.footnote).foregroundStyle(.secondary)
+                Text(result.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) != nil ? "\(place.name) local time" : "Forecast times shown in UTC")
+                    .font(.footnote).foregroundStyle(.secondary)
                 if period == .hourly { hourly(result, now: now) } else { daily(result, now: now) }
             } else if weather.loading.contains(place.id) { ProgressView("Loading forecast…") }
             else { Text(connection.isOffline ? "Offline · no saved forecast for this city" : "Forecast unavailable. Try refresh.").font(.subheadline) }
@@ -282,6 +288,7 @@ struct TripWeatherSearchView: View {
     private func hourly(_ result: CachedWeather, now: Date) -> some View {
         let hours = result.upcomingHours(now: now)
         return LazyVStack(spacing: 10) {
+            if !hours.isEmpty { precipitationHeading }
             ForEach(hours) { hour in
                 Group {
                     if typeSize.isAccessibilitySize { hourlyRow(hour, result: result, stacked: true) }
@@ -292,27 +299,31 @@ struct TripWeatherSearchView: View {
                         }
                     }
                 }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .accessibilityElement(children: .combine)
             }
             if hours.isEmpty { Text("No upcoming hourly forecast saved. Refresh when connected.").font(.subheadline).foregroundStyle(.secondary) }
-            else {
-                Text("Rain chance %").font(.footnote).foregroundStyle(.secondary)
-            }
         }
     }
     private func hourlyRow(_ hour: CachedWeatherHour, result: CachedWeather, stacked: Bool) -> some View {
-        (stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))) {
-            Text(stamp(hour.date, format: "EEE h a", result: result)).font(.body).frame(minWidth: 75, alignment: .leading)
+        let chance = CachedWeather.precipitationPercent(hour.precipitationChance)
+        let time = hour.date.formatted(forecastDateStyle(result).weekday(.abbreviated).hour().minute())
+        return (stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))) {
+            Text(time).font(.body).frame(minWidth: 75, alignment: .leading)
             TripWeatherSymbol(symbol: hour.symbol).frame(width: 30)
             Text(result.temperatures(hour.celsius)).font(.body).monospacedDigit()
-            Text(CachedWeather.precipitationPercent(hour.precipitationChance).map { "Rain \($0)%" } ?? "Rain —")
+            Text(chance.map { "\($0)%" } ?? "—")
                 .font(.subheadline).foregroundStyle(.secondary)
-                .accessibilityLabel(CachedWeather.precipitationPercent(hour.precipitationChance).map { "Chance of precipitation \($0) percent" } ?? "Chance of precipitation unavailable")
-        }
+        }.accessibilityElement(children: .ignore)
+            .accessibilityLabel([time, hour.condition, result.temperatures(hour.celsius),
+                                 chance.map { "\($0) percent chance of precipitation" } ?? "Chance of precipitation unavailable"].joined(separator: ", "))
+    }
+    private var precipitationHeading: some View {
+        Text("Precipitation").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .trailing)
     }
     private func daily(_ result: CachedWeather, now: Date) -> some View {
         let days = result.forecastDays(for: period, now: now)
         return VStack(spacing: 2) {
+            if !days.isEmpty { precipitationHeading }
             ForEach(days) { day in
                 Group {
                     if typeSize.isAccessibilitySize { dailyRow(day, result: result, stacked: true) }
@@ -325,16 +336,16 @@ struct TripWeatherSearchView: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
             if days.isEmpty { Text("No forecast saved for this period. Refresh when connected.").font(.subheadline).foregroundStyle(.secondary) }
-            else { Text("High / low · rain %").font(.footnote).foregroundStyle(.secondary) }
         }
     }
     private func dailyRow(_ day: CachedWeatherDay, result: CachedWeather, stacked: Bool) -> some View {
         let chance = CachedWeather.precipitationPercent(day.precipitationChance)
-        let label = [stamp(day.date, format: "EEEE MMMM d", result: result), day.condition,
+        let style = forecastDateStyle(result)
+        let label = [day.date.formatted(style.weekday(.wide).month(.wide).day()), day.condition,
                      "high " + result.temperatures(day.high), "low " + result.temperatures(day.low),
                      chance.map { "precipitation chance \($0) percent" } ?? "precipitation chance unavailable"].joined(separator: ", ")
         return (stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 8))) {
-                    Text(stamp(day.date, format: "EEE d", result: result)).font(.subheadline).frame(minWidth: 55, alignment: .leading)
+                    Text(day.date.formatted(style.weekday(.abbreviated).day())).font(.subheadline).frame(minWidth: 55, alignment: .leading)
                     TripWeatherSymbol(symbol: day.symbol).frame(width: 26)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("H " + result.temperatures(day.high))
@@ -344,12 +355,8 @@ struct TripWeatherSearchView: View {
                 }.frame(minHeight: 32).accessibilityElement(children: .combine)
                     .accessibilityLabel(label)
     }
-    private func stamp(_ date: Date, format: String, result: CachedWeather) -> String {
-        let formatter = DateFormatter()
-        formatter.timeZone = TimeZone(identifier: result.timeZoneIdentifier ?? "UTC") ?? .gmt
-        formatter.locale = .current
-        formatter.dateFormat = format
-        return formatter.string(from: date)
+    private func forecastDateStyle(_ result: CachedWeather) -> Date.FormatStyle {
+        Date.FormatStyle(timeZone: result.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? .gmt)
     }
     private func refreshSelected(_ place: WeatherLocation) {
         guard !weather.loading.contains(place.id) else { return }
@@ -366,7 +373,7 @@ struct TripWeatherSearchView: View {
             await weather.load(city: city)
             guard request.accepts(revision) else { return }
             busy = false
-            if let place = weather.locations[city.id] { selected = place }
+            if let place = weather.locations[city.id], weather.errors[city.id] == nil { selected = place }
             else { message = weather.errors[city.id] ?? "Couldn’t find this city." }
         }
     }

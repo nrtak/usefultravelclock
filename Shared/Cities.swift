@@ -53,7 +53,7 @@ extension City {
 }
 
 let cities: [City] = [
-    City(id: "nyc", name: "New York City", country: "USA", region: "NY", timeZoneID: "America/New_York", codes: ["JFK", "LGA", "EWR", "NYC"]),
+    City(id: "nyc", name: "New York City", country: "USA", region: "NY", timeZoneID: "America/New_York", codes: ["JFK", "LGA", "EWR", "NYC"], aliases: ["New York"]),
     City(id: "lon", name: "London", country: "United Kingdom", timeZoneID: "Europe/London", codes: ["LHR", "LGW", "LCY", "STN", "LON"]),
     City(id: "mil", name: "Milan", country: "Italy", timeZoneID: "Europe/Rome", codes: ["MXP", "LIN", "BGY", "MIL"]),
     City(id: "tyo", name: "Tokyo", country: "Japan", timeZoneID: "Asia/Tokyo", codes: ["HND", "NRT", "TYO"]),
