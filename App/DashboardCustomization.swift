@@ -2,26 +2,36 @@ import SwiftUI
 import UIKit
 
 enum DashboardTab: Int, CaseIterable, Identifiable {
-    // Retire the old Tools ID (2); saved My Trip selections retain ID 1.
-    case home = 0, time = 3, translate = 4, trip = 1
+    // Keep surviving tab IDs stable across upgrades.
+    case home = 0, currency = 5, time = 3, translate = 4
     var id: Int { rawValue }
-    static let defaults = "0,3,4,1"
+    static let defaults = "0,5,3,4"
     var title: String {
-        switch self { case .home: return "Home"; case .time: return "Time"; case .translate: return "Translate"; case .trip: return "My Trip" }
+        switch self { case .home: return "Home"; case .currency: return "Currency"; case .time: return "Time"; case .translate: return "Translate" }
     }
     var symbol: String {
-        switch self { case .home: return "house"; case .time: return "clock"; case .translate: return "character.bubble"; case .trip: return "suitcase" }
+        switch self { case .home: return "house"; case .currency: return "banknote"; case .time: return "clock"; case .translate: return "character.bubble" }
     }
     static func migratingLegacy(_ saved: String) -> String {
         var seen = Set<Int>()
         let old = saved.split(separator: ",").compactMap { Int($0) }
             .filter { (0...2).contains($0) && seen.insert($0).inserted }
         guard !old.isEmpty, old != [0, 1, 2] else { return defaults }
-        var items = old.flatMap { id -> [Self] in
-            switch id { case 0: return [.home]; case 1: return [.trip]; default: return [.time, .translate] }
+        let items = old.flatMap { id -> [Self] in
+            switch id {
+            case 0: return [.home]
+            case 1 where old.contains(2): return []
+            default: return [.time, .translate]
+            }
         }
-        if !old.contains(2) {
-            items.insert(contentsOf: [.time, .translate], at: items.firstIndex(of: .trip) ?? items.endIndex)
+        if old == [0] { return defaults }
+        return encode(items)
+    }
+    static func addingCurrency(to saved: String) -> String {
+        var items = decode(saved)
+        if !items.contains(.currency) {
+            let position = items.firstIndex(of: .home).map { $0 + 1 } ?? 0
+            items.insert(.currency, at: position)
         }
         return encode(items)
     }
@@ -150,7 +160,7 @@ struct DashboardTabEditor: View {
 }
 
 struct DashboardTabSettings: View {
-    @AppStorage("trip-tab-order-v2") private var savedTabs = DashboardTab.defaults
+    @AppStorage("trip-tab-order-v3") private var savedTabs = DashboardTab.defaults
     @AppStorage("trip-navigation-tab-v2") private var selection = 0
     private var tabs: [DashboardTab] { DashboardTab.decode(savedTabs) }
     var body: some View {

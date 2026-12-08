@@ -7,10 +7,11 @@ struct CurrencyConverterView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .title2) private var featureIconSize = 36.0
     @ObservedObject var store: ConverterStore
+    @ObservedObject var saved: SavedConversions
     var onBack: (() -> Void)? = nil
+    var onSettings: (() -> Void)? = nil
     @Environment(\.scenePhase) private var scenePhase
     @State private var picker: PickerSide?
-    @StateObject private var saved = SavedConversions()
     @State private var draft: SavedConversion?
     @State private var showsSaved = false
     @State private var showsItems = false
@@ -57,13 +58,19 @@ struct CurrencyConverterView: View {
                 .frame(maxWidth: .infinity, minHeight: geometry.size.height, alignment: .top)
                 }.scrollDismissesKeyboard(.interactively).scrollBounceBehavior(.basedOnSize)
             }
-            .navigationTitle("Conversions")
+            .navigationTitle("Currency")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if let onBack {
                     ToolbarItem(placement: .topBarTrailing) {
                         TripNavigationButton(title: "Done") { editingSide = nil; onBack() }
                     }.tripToolbarBackground()
+                }
+                if let onSettings {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { editingSide = nil; onSettings() } label: { Image(systemName: "gearshape") }
+                            .tripToolbarButtonStyle().accessibilityLabel("Settings")
+                    }
                 }
                 if editing {
                     ToolbarItem(placement: .topBarLeading) {
@@ -144,7 +151,6 @@ struct CurrencyConverterView: View {
                 if !store.amount.isEmpty { Text(store.detail) }
                 if let checked = store.lastChecked { TripRefreshStamp(success: store.lastManualRefresh, fallback: checked) }
                 TripRateStatus(store: store)
-                if store.cacheWriteFailed { Text("Couldn’t save rates.") }
             }.font(.footnote).foregroundStyle(.secondary)
             Spacer(minLength: 0)
             Button("Clear") { store.edit("", side: editingSide ?? store.inputSide) }

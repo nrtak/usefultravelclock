@@ -21,6 +21,17 @@ struct RateSnapshot: Codable {
         return date
     }
 
+    func validated(at now: Date) -> RateSnapshot? {
+        var latest = [String: Rate]()
+        for row in rows {
+            guard row.base == "USD", row.rate > 0, let date = Self.validDate(row.date), date <= now else { continue }
+            if let previous = latest[row.quote], previous.date > row.date { continue }
+            latest[row.quote] = row
+        }
+        guard !latest.isEmpty else { return nil }
+        return RateSnapshot(fetchedAt: fetchedAt, rows: latest.values.sorted { $0.quote < $1.quote })
+    }
+
     func row(_ code: String) -> Rate? {
         rows.filter { $0.base == "USD" && $0.quote == code && $0.rate > 0 && Self.validDate($0.date) != nil }
             .max { $0.date < $1.date }
@@ -164,8 +175,6 @@ struct FrankfurterService: RateService {
             throw URLError(.badServerResponse)
         }
         let rows = try JSONDecoder().decode([Rate].self, from: data)
-        let valid = rows.filter { $0.base == "USD" && $0.rate > 0 && RateSnapshot.validDate($0.date) != nil }
-        guard !valid.isEmpty else { throw URLError(.cannotParseResponse) }
-        return RateSnapshot(fetchedAt: Date(), rows: valid)
+        return RateSnapshot(fetchedAt: Date(), rows: rows)
     }
 }

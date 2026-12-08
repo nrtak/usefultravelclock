@@ -12,6 +12,13 @@ final class PriceRecognitionTests: XCTestCase {
             XCTAssertTrue(PriceRecognition.read(text, currency: .named("USD")).isEmpty, text)
         }
     }
+    func testNegativeMarkedPricesAreNotReadAsPositivePurchases() {
+        for text in ["-$12.50", "− $12.50", "-12.50 USD", "−12.50 USD"] {
+            XCTAssertTrue(PriceRecognition.read(text, currency: .named("USD")).isEmpty, text)
+        }
+        XCTAssertEqual(PriceRecognition.read("$30 - $5", currency: .named("USD")).map(\.value), [30])
+    }
+
     func testMultiplePricesAndFullWidthJapaneseValues() {
         XCTAssertEqual(PriceRecognition.read("￥２，９９０\n1200円\nJPY 500", currency: .named("JPY")).map(\.value), [2990,1200,500])
         XCTAssertEqual(PriceRecognition.read("$12.50 and $7.25", currency: .named("USD")).map(\.value), [Decimal(string:"12.50")!, Decimal(string:"7.25")!])

@@ -4,10 +4,10 @@ import UIKit
 struct DashboardHome: View {
     @ObservedObject var currency: ConverterStore
     @EnvironmentObject private var clock: UsefulTravelClockStore
-    @EnvironmentObject private var trip: TripStore
     @Binding var savedSections: String
     @AppStorage("travel-destination") private var destinationID = "tyo"
     @ScaledMetric(relativeTo: .body) private var cardHeight: CGFloat = 200
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .title2) private var clockTimeWidth: CGFloat = 110
     @ScaledMetric(relativeTo: .body) private var clockRowHeight: CGFloat = 72
@@ -19,34 +19,27 @@ struct DashboardHome: View {
     var beginEditing: () -> Void = {}
     let open: (HomeSection) -> Void
     let chooseCity: (String) -> Void
-    let openRecord: (TravelRecord) -> Void
-    let openDocument: (TripDocument) -> Void
     private var destination: City? { clock.allCities.first { $0.id == destinationID } }
     var body: some View {
         GeometryReader { geometry in
             let slots = HomeLayout.capacity(height: geometry.size.height, cardHeight: cardHeight)
             let sections = HomeSection.decode(savedSections)
             let displayed = editingCurrency && sections.contains(.currency) ? [.currency] : Array(sections.prefix(slots))
+            let available = HomeLayout.heightPerCard(in: geometry.size.height, count: displayed.count)
+            let height = editingCurrency ? min(cardHeight, available) : available
+            let spacious = height >= cardHeight + 50 && !typeSize.isAccessibilitySize && !editingCurrency
+            let comparison = spacious && height >= 280 && geometry.size.width >= 360 && typeSize <= .xLarge
             VStack(spacing: HomeLayout.spacing) {
                 ForEach(displayed) { section in
-                    Group {
-                        if section == .currency || section == .clocks || section == .weather {
-                            // Interactive fields and forecasts must remain visible in their cards.
-                            detail(section)
-                        } else {
-                            ViewThatFits(in: .vertical) {
-                                detail(section).fixedSize(horizontal: false, vertical: true)
-                                Button { open(section) } label: {
-                                    Label(section.title, systemImage: section.symbol).font(.headline)
-                                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                }.buttonStyle(.plain)
-                            }
+                    detail(section, spacious: spacious, comparison: comparison)
+                    .allowsHitTesting(!editingLayout)
+                    .padding(comparison && section == .clocks ? 0 : (spacious ? 16 : 12)).frame(maxWidth: .infinity)
+                    .frame(height: height)
+                    .background {
+                        if section != .clocks || !comparison {
+                            TripCardBackground(accent: section == .clocks ? .gray : section.accent, surface: Color(.systemBackground))
                         }
                     }
-                    .allowsHitTesting(!editingLayout)
-                    .padding(12).frame(maxWidth: .infinity)
-                    .frame(height: editingCurrency ? min(cardHeight, max(0, geometry.size.height - 2 * HomeLayout.padding)) : cardHeight)
-                    .background { TripCardBackground(accent: section == .clocks ? .gray : section.accent) }
                     .contentShape(RoundedRectangle(cornerRadius: 22))
                     .onLongPressGesture(minimumDuration: 0.8) {
                         if active && !editingLayout && !editingCurrency { beginEditing() }
@@ -76,7 +69,7 @@ struct DashboardHome: View {
                     ViewThatFits(in: .vertical) {
                         VStack(spacing: 12) {
                             Text(sections.isEmpty ? "Make Home your own" : "Your tools are always available").font(.headline)
-                            Text("Choose your Home cards using Customize. Time, Translate and My Trip have their own tabs. Add Currency or Weather to Home to use them here.").font(.subheadline)
+                            Text("Use Customize to choose which clocks and currency tools appear on Home.").font(.subheadline)
                         }.multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                         Color.clear.frame(height: 0)
                     }
@@ -103,71 +96,87 @@ struct DashboardHome: View {
         savedSections = HomeSection.moving(section, to: items[index + offset], in: savedSections)
     }
     @ViewBuilder
-    private func detail(_ section: HomeSection) -> some View {
+    private func detail(_ section: HomeSection, spacious: Bool, comparison: Bool) -> some View {
         switch section {
         case .clocks:
-            TripVisibleTimeline(interval: 30, enabled: active) { context in
-                if typeSize.isAccessibilitySize {
+            TripVisibleTimeline(enabled: active) { context in
+                if comparison {
+                    HStack(spacing: 0) {
+                        comparisonCity(home: true, at: context.date)
+                        Rectangle().fill(Color(uiColor: .separator)).frame(width: 1)
+                        comparisonCity(home: false, at: context.date)
+                    }.clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                } else if typeSize.isAccessibilitySize {
                     ViewThatFits(in: .vertical) {
                         accessibleClocks(at: context.date, showingDates: true).fixedSize(horizontal: false, vertical: true)
                         accessibleClocks(at: context.date, showingDates: false).fixedSize(horizontal: false, vertical: true)
                     }
                 } else {
                     VStack(spacing: 6) {
-                        homeClock(at: context.date)
+                        homeClock(at: context.date).frame(maxHeight: .infinity)
                         Divider()
-                        destinationClock(at: context.date)
+                        destinationClock(at: context.date).frame(maxHeight: .infinity)
+                        if spacious, clock.showDifference, let destination {
+                            let offset = TimeEngine.timeDifferenceMinutes(context.date, timeZoneID: destination.timeZoneID, homeTimeZoneID: clock.homeTimeZoneID)
+                            Text(TimeEngine.differenceFromHome(offset))
+                                .font(.subheadline).foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }.frame(maxHeight: .infinity)
                 }
             }
         case .currency:
-            HomeCurrencyCard(store: currency, active: active, editingChanged: { editingCurrency = $0 }) { open(section) }
-        case .trip:
-            TripVisibleTimeline(interval: 60, enabled: active) { context in
-                let next = TripSummary.record(in: trip.records, at: context.date)
-                Button {
-                    if let next { openRecord(trip.drafts.first { $0.id == next.id } ?? next) }
-                    else { open(section) }
-                } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        heading(section)
-                        Text(next.map { $0.name.isEmpty ? $0.kind : $0.name } ?? "Add your next booking").font(.headline).lineLimit(2)
-                        if let next {
-                            Text(next.timingLabel(at: context.date) + " · " + next.timeLabel(start: next.start > context.date)).font(.subheadline).lineLimit(2).foregroundStyle(.secondary)
-                        }
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                }.buttonStyle(.plain).accessibilityHint("Open booking details")
-            }
-        case .weather:
-            CompactHomeWeather(active: active, home: clock.homeMode == .manual ? clock.homeCity : nil, destination: destination) { open(section) }
-        case .documents:
-            TripVisibleTimeline(interval: 60, enabled: active) { context in
-                let document = trip.summaryDocument(at: context.date)
-                Button { if let document { openDocument(document) } else { open(section) } } label: {
-                    VStack(alignment: .leading, spacing: 8) {
-                        heading(section)
-                        Text(document?.name ?? "Add a ticket or confirmation").font(.headline).lineLimit(2)
-                        Text("Stored on your iPhone").font(.subheadline).foregroundStyle(.secondary)
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                }.buttonStyle(.plain)
-            }
-        case .readiness:
-            Button { open(section) } label: {
-                VStack(alignment: .leading, spacing: 8) {
-                    heading(section)
-                    Text("Check tickets, rates and offline access before departure.").font(.subheadline).lineLimit(3)
-                }.frame(maxWidth: .infinity, alignment: .leading)
-            }.buttonStyle(.plain)
+            HomeCurrencyCard(store: currency, active: active, spacious: spacious, editingChanged: { editingCurrency = $0 }) { open(section) }
         }
     }
-    private func heading(_ section: HomeSection) -> some View {
-        HStack(spacing: 10) {
-            TripFeatureIcon(symbol: section.symbol, color: section.accent)
-            Text(section.title).font(.headline)
-            Spacer(minLength: 4)
-            Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(section.accent)
-        }
+    private func comparisonCity(home: Bool, at date: Date) -> some View {
+        let city = home ? (clock.homeMode == .manual ? clock.homeCity : nil) : destination
+        let zone = home ? clock.homeTimeZoneID : city?.timeZoneID
+        let palette = HomeClockPalette.at(date, zone: zone)
+        let role = home ? "Home" : "Destination"
+        let name = city?.name ?? (home ? "Device time" : "Choose city")
+        let location = city?.clockLocationLabel ?? (home ? "Device time zone" : "Choose destination")
+        let offset = zone.map { TimeEngine.timeDifferenceMinutes(date, timeZoneID: $0, homeTimeZoneID: clock.homeTimeZoneID) }
+        let time = clockTime(at: date, zone: zone)
+        let day = zone.map { TimeEngine.compactDate(date, timeZoneID: $0, date: clock.showDate, weekday: clock.showWeekday) } ?? ""
+        let offsetDescription = !home && clock.showDifference ? offset.map { TimeEngine.differenceFromHome($0) } : nil
+        return Button { chooseCity(home ? "home" : "destination") } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 5) {
+                    Text(role).font(.subheadline.weight(.medium))
+                    if offsetDescription != nil, let offset {
+                        Text(TimeEngine.formatCityOffset(offset)).font(.caption.weight(.semibold))
+                            .padding(.horizontal, 5).padding(.vertical, 2)
+                            .background(palette.ink.opacity(0.12), in: Capsule())
+                    }
+                }.foregroundStyle(palette.ink.opacity(0.83))
+                Spacer(minLength: 8)
+                if clock.showAnalog {
+                    Group {
+                        if let zone { TripAnalogClock(date: date, zone: zone, size: 64) }
+                        else { Color.clear.frame(width: 64, height: 64) }
+                    }.foregroundStyle(palette.accent(on: palette.scheme))
+                    Spacer(minLength: 8)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).font(.title3.bold()).lineLimit(2)
+                    Text(location).font(.footnote).foregroundStyle(palette.ink.opacity(0.8)).lineLimit(2)
+                }
+                Spacer(minLength: 8)
+                clockReading(time, accent: palette.accent(on: palette.scheme)).font(.system(.largeTitle, design: .rounded).weight(.medium))
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                if !day.isEmpty { Text(day).font(.footnote).foregroundStyle(palette.ink.opacity(0.8)) }
+            }.foregroundStyle(palette.ink)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .padding(16)
+                .background(LinearGradient(colors: palette.surface, startPoint: .topLeading, endPoint: .bottomTrailing))
+                .environment(\.colorScheme, palette.scheme)
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+            .accessibilityLabel(([role, name, location, time, day] + [offsetDescription].compactMap { $0 }).filter { !$0.isEmpty }.joined(separator: ", "))
+            .accessibilityHint("Choose a city")
     }
+
     private func accessibleClocks(at date: Date, showingDates: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             homeClock(at: date, showingDate: showingDates)
@@ -190,6 +199,15 @@ struct DashboardHome: View {
         formatter.dateFormat = clock.use24 ? "HH:mm" : "h:mm a"
         return formatter.string(from: date)
     }
+    private func clockReading(_ value: String, accent: Color) -> Text {
+        // clockTime uses an explicit space before the localized AM/PM marker.
+        var reading = AttributedString(value)
+        if !clock.use24, let space = reading.characters.firstIndex(of: " ") {
+            let period = reading.characters.index(after: space)
+            reading[period...].foregroundColor = accent
+        }
+        return Text(reading)
+    }
     private func alignedTimeWidth(at date: Date) -> CGFloat {
         let font = UIFont.monospacedDigitSystemFont(ofSize: 22 * clockTimeWidth / 110, weight: .semibold)
         let times = [clockTime(at: date, zone: clock.homeTimeZoneID), clockTime(at: date, zone: destination?.timeZoneID)]
@@ -198,6 +216,7 @@ struct DashboardHome: View {
     }
     private func clockColumn(role: String, name: String, city: City?, zone: String?, date: Date, selection: String, showingDate: Bool) -> some View {
         let time = clockTime(at: date, zone: zone)
+        let accent = HomeClockPalette.at(date, zone: zone).accent(on: scheme)
         let localDate = zone.map { TimeEngine.compactDate(date, timeZoneID: $0, date: clock.showDate, weekday: clock.showWeekday) } ?? "Choose destination"
         let location = city?.clockLocationLabel ?? (selection == "home" ? "Device time zone" : "Choose destination")
         let compactLocation = city.map { city in
@@ -215,7 +234,7 @@ struct DashboardHome: View {
                     Text(location).font(.subheadline).fixedSize(horizontal: false, vertical: true).foregroundStyle(.secondary)
                     HStack(spacing: 10) {
                         if clock.showAnalog, let zone { TripAnalogClock(date: date, zone: zone, size: analogClockSize) }
-                        Text(time).font(.title2.weight(.semibold)).monospacedDigit()
+                        clockReading(time, accent: accent).font(.title2.weight(.semibold)).monospacedDigit()
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -229,7 +248,7 @@ struct DashboardHome: View {
                         }.font(.footnote).foregroundStyle(.secondary)
                     }.frame(maxWidth: .infinity, alignment: .leading)
                     VStack(alignment: .trailing, spacing: 3) {
-                        Text(time).font(.title2.weight(.semibold)).monospacedDigit()
+                        clockReading(time, accent: accent).font(.title2.weight(.semibold)).monospacedDigit()
                         if !localDate.isEmpty { Text(localDate).font(.footnote).foregroundStyle(.secondary).lineLimit(2) }
                     }.frame(width: alignedTimeWidth(at: date), alignment: .trailing)
                     if clock.showAnalog {
@@ -244,16 +263,50 @@ struct DashboardHome: View {
     }
 }
 
+private struct HomeClockPalette {
+    let surface: [Color]
+    let scheme: ColorScheme
+    private let lightAccent: Color
+    private let darkAccent: Color
+
+    var ink: Color { scheme == .light ? Color(hex: "302D30") : .white }
+    func accent(on background: ColorScheme) -> Color {
+        background == .light ? lightAccent : darkAccent
+    }
+
+    private init(_ start: String, _ end: String, _ scheme: ColorScheme, light: String, dark: String) {
+        surface = [Color(hex: start), Color(hex: end)]
+        self.scheme = scheme
+        lightAccent = Color(hex: light)
+        darkAccent = Color(hex: dark)
+    }
+
+    static func at(_ instant: Date, zone: String?) -> Self {
+        guard let zone, let timeZone = TimeZone(identifier: zone) else {
+            return Self("F3F4F6", "E4E8EC", .light, light: "475365", dark: "D0D8E2")
+        }
+        let hour = Calendar(identifier: .gregorian).dateComponents(in: timeZone, from: instant).hour ?? 0
+        switch TimeEngine.dayPhase(Double(hour)) {
+        case .day:       return Self("FFF8E9", "F5DDAA", .light, light: "79470F", dark: "FFDC91")
+        case .afternoon: return Self("EEF7FC", "C8E4F2", .light, light: "24536F", dark: "A7DEFB")
+        case .dusk:      return Self("FCEFE8", "F0CBBD", .light, light: "7F3E30", dark: "FFD0BD")
+        case .evening:   return Self("4B496B", "30364F", .dark, light: "514776", dark: "E0D5FF")
+        case .night:     return Self("1A3357", "0F1C36", .dark, light: "324F7A", dark: "BFD9FF")
+        }
+    }
+}
+
 struct HomeCurrencyCard: View {
     @ObservedObject var store: ConverterStore
     let active: Bool
+    let spacious: Bool
     let editingChanged: (Bool) -> Void
     let openConverter: () -> Void
     @FocusState private var editingSide: AmountSide?
     private var editing: Bool { editingSide != nil }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: spacious ? 12 : 8) {
             if editing { currencyHeading }
             else {
                 ViewThatFits(in: .horizontal) {
@@ -268,13 +321,19 @@ struct HomeCurrencyCard: View {
                     }
                 }
             }
-            HStack(spacing: 12) {
+            (spacious ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 10))) {
                 amountField(.source)
-                Button { editingSide = nil; store.swap() } label: {
-                    Image(systemName: "arrow.left.arrow.right").font(.body.weight(.semibold))
-                        .frame(width: 44, height: 44)
-                        .background(Color.blue.opacity(0.1), in: Circle())
-                }.buttonStyle(.plain).foregroundStyle(.blue).accessibilityLabel("Swap currencies")
+                HStack(spacing: 10) {
+                    if spacious { Rectangle().fill(Color(uiColor: .separator)).frame(height: 1) }
+                    Button { editingSide = nil; store.swap() } label: {
+                        Image(systemName: spacious ? "arrow.up.arrow.down" : "arrow.left.arrow.right")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(width: 32, height: 32)
+                            .background(Color.accentColor.opacity(0.1), in: Circle())
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }.buttonStyle(.plain).foregroundStyle(.blue).accessibilityLabel("Swap currencies")
+                    if spacious { Rectangle().fill(Color(uiColor: .separator)).frame(height: 1) }
+                }.fixedSize(horizontal: !spacious, vertical: true)
                 amountField(.target)
             }
             if !editing {
@@ -295,34 +354,41 @@ struct HomeCurrencyCard: View {
     }
 
     private var currencyHeading: some View {
-        Text("Currency").font(.headline)
+        Text("Currency").font(spacious ? .title2.bold() : .headline)
     }
 
     private func amountField(_ side: AmountSide) -> some View {
         let code = side == .source ? store.source : store.target
-        return VStack(alignment: .leading, spacing: 4) {
-            Text(code).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
+        return (spacious ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 4))) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(code).font(spacious ? .headline : .subheadline.weight(.semibold)).lineLimit(1)
+                if spacious {
+                    Text(Currency.named(code).name).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
             TextField("Amount", text: Binding(
                 get: { store.fieldText(for: side, focused: editingSide == side) },
                 set: { store.edit($0, side: side) }
             ))
+            .multilineTextAlignment(spacious ? .trailing : .leading)
             .textFieldStyle(.plain).keyboardType(.decimalPad).monospacedDigit()
-            .font(.title2.weight(.semibold)).focused($editingSide, equals: side)
+            .font(spacious ? .title.weight(.semibold) : .title2.weight(.semibold)).focused($editingSide, equals: side)
             .frame(maxWidth: .infinity, minHeight: 44)
             .accessibilityLabel("\(side == .source ? "From" : "To") amount in \(Currency.named(code).name)")
             .accessibilityIdentifier(side == .source ? "home-currency-amount" : "home-currency-target")
-        }.padding(.horizontal, 12).padding(.vertical, 8)
-            .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 12))
+        }.padding(.horizontal, spacious ? 2 : 12).padding(.vertical, spacious ? 0 : 8)
+            .frame(maxWidth: .infinity, maxHeight: spacious ? .infinity : nil, alignment: .leading)
+            .background(spacious ? Color.clear : Color(.systemBackground), in: RoundedRectangle(cornerRadius: 12))
             .frame(maxWidth: .infinity)
     }
 
     private var fullConverterButton: some View {
         Button { editingSide = nil; openConverter() } label: {
             HStack(spacing: 8) {
-                Text("Full converter").font(.body.weight(.semibold)).multilineTextAlignment(.leading)
+                Text("Full converter").font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading)
                 Image(systemName: "arrow.right").font(.body.weight(.semibold))
             }.frame(minHeight: 32)
-        }.tripButtonStyle(primary: true).controlSize(.regular)
+        }.foregroundStyle(.blue).tripButtonStyle().controlSize(.regular)
             .frame(minHeight: 44)
             .accessibilityHint("Open all currency conversion tools")
             .accessibilityIdentifier("home-full-converter")
@@ -334,10 +400,6 @@ extension HomeSection {
         switch self {
         case .clocks: return .indigo
         case .currency: return .blue
-        case .trip: return .teal
-        case .weather: return .orange
-        case .documents: return .purple
-        case .readiness: return .green
         }
     }
 }

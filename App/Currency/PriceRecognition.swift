@@ -32,9 +32,13 @@ enum PriceRecognition {
             for pattern in patterns {
                 guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
                 for match in regex.matches(in: line, range: NSRange(line.startIndex..., in: line)) {
-                    guard let range = Range(match.range(at: 1), in: line),
+                    guard let fullRange = Range(match.range, in: line),
+                          let range = Range(match.range(at: 1), in: line),
                           let value = parseNumber(String(line[range])),
                           !matches.contains(where: { NSIntersectionRange($0.0, match.range).length > 0 }) else { continue }
+                    let sign = line[..<fullRange.lowerBound].last(where: { !$0.isWhitespace })
+                    // Refunds and discounts must never become positive purchase prices.
+                    guard sign != "-", sign != "−" else { continue }
                     matches.append((match.range, value))
                 }
             }

@@ -3,10 +3,9 @@ import UIKit
 
 struct TravelDashboard: View {
     @ObservedObject var currency: ConverterStore
-    @EnvironmentObject private var documentInbox: TripDocumentInbox
     @EnvironmentObject private var clock: UsefulTravelClockStore
-    @StateObject private var trip = TripStore()
-    @StateObject private var weather = TripWeatherStore()
+    @StateObject private var savedConversions = SavedConversions()
+    @StateObject private var translations = TranslationStore()
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("travel-destination") private var destinationID = "tyo"
@@ -15,7 +14,8 @@ struct TravelDashboard: View {
     @AppStorage("trip-navigation-tab-v2") private var tab = 0
     @AppStorage("trip-home-sections") private var savedHomeSections = HomeSection.defaults
     @AppStorage("trip-tab-order") private var legacySavedTabs = "0,1,2"
-    @AppStorage("trip-tab-order-v2") private var savedTabs = ""
+    @AppStorage("trip-tab-order-v2") private var previousTabs = ""
+    @AppStorage("trip-tab-order-v3") private var savedTabs = ""
     @State private var editingHome = false
     @State private var editingTabs = false
     @ScaledMetric(relativeTo: .title2) private var comparisonTimeWidth: CGFloat = 110
@@ -25,11 +25,9 @@ struct TravelDashboard: View {
     @State private var customizingTabs = false
     @State private var homeCapacity = 0
     @State private var tool: DashboardTool?
-    @State private var homeRecord: TravelRecord?
     @State private var picker: String?
     @State private var settings = false
     @State private var shift: Double = 0
-    @State private var homeDocument: TripPreviewFile?
     private var destination: City? { clock.allCities.first { $0.id == destinationID } }
     var body: some View {
         TabView(selection: $tab) {
@@ -55,27 +53,25 @@ struct TravelDashboard: View {
         .tripNavigationAppearance()
         .tint(.blue)
         .overlay { if phase != .active { Color(.systemBackground).ignoresSafeArea().overlay(Label("Timi Clock", systemImage: "lock").font(.title)) } }
-        .sheet(isPresented: Binding(get: { picker != nil && tool == nil }, set: { if !$0 { picker = nil } }), onDismiss: routeInbox) { cityPicker }
-        .sheet(isPresented: $customizingHome, onDismiss: routeInbox) { HomeCustomizationView(savedSections: $savedHomeSections, capacity: homeCapacity) }
-        .sheet(isPresented: $customizingTabs, onDismiss: routeInbox) {
+        .sheet(isPresented: Binding(get: { picker != nil && tool == nil }, set: { if !$0 { picker = nil } })) { cityPicker }
+        .sheet(isPresented: $customizingHome) { HomeCustomizationView(savedSections: $savedHomeSections, capacity: homeCapacity) }
+        .sheet(isPresented: $customizingTabs) {
             NavigationStack {
                 DashboardTabSettings().toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Done") { customizingTabs = false } }
                 }
             }
         }
-        .sheet(item: $tool, onDismiss: routeInbox) { selection in toolScreen(selection) }
-        .sheet(item: $homeRecord, onDismiss: routeInbox) { RecordEditor(record: $0) }
-        .sheet(isPresented: $settings, onDismiss: routeInbox) { TripSettingsView() }
-        .sheet(item: $homeDocument, onDismiss: { trip.clearDocumentPreviews(); routeInbox() }) { file in TripDocumentPreviewSheet(url: file.url) }
-        .alert("Couldn’t complete action", isPresented: Binding(get: { trip.error != nil }, set: { if !$0 { trip.error = nil } })) { Button("OK") { trip.error = nil } } message: { Text(trip.error ?? "") }
-        .onChange(of: documentInbox.url) { _, _ in routeInbox() }
+        .sheet(item: $tool) { selection in toolScreen(selection) }
+        .sheet(isPresented: $settings) { TripSettingsView() }
+        .alert("Couldn’t complete action", isPresented: Binding(get: { translations.error != nil }, set: { if !$0 { translations.error = nil } })) { Button("OK") { translations.error = nil } } message: { Text(translations.error ?? "") }
         .onAppear {
             if savedTabs.isEmpty {
-                savedTabs = DashboardTab.migratingLegacy(legacySavedTabs)
-                if tab == 2 { tab = DashboardTab.time.rawValue }
+                let previous = previousTabs.isEmpty ? DashboardTab.migratingLegacy(legacySavedTabs) : previousTabs
+                savedTabs = DashboardTab.addingCurrency(to: previous)
+                if previousTabs.isEmpty && tab == 2 { tab = DashboardTab.time.rawValue }
             }
-            repairTabSelection(); routeInbox()
+            repairTabSelection()
         }
         .onChange(of: savedTabs) { _, _ in repairTabSelection() }
         .onChange(of: typeSize) { _, size in
@@ -87,13 +83,10 @@ struct TravelDashboard: View {
         .onChange(of: tab) { _, value in shift = 0; editingCities = false; if value != 0 { editingHome = false } }
         .onChange(of: tool) { _, value in if value == nil { shift = 0; editingCities = false; picker = nil } }
         .onChange(of: phase) { _, value in
-            if value == .background { editingHome = false; editingTabs = false; homeDocument = nil; trip.lock(); homeRecord = nil; picker = nil; shift = 0; editingCities = false }
-            if value == .active { Task { await trip.unlock(); if trip.unlocked { await trip.reminders.synchronize(records: trip.records) }; routeInbox() } }
+            if value == .background { editingHome = false; editingTabs = false; picker = nil; shift = 0; editingCities = false }
         }
-        .task { await trip.unlock(); await currency.refresh() }
-        // Wrap the sheet presenters too: their content needs the same stores as the tabs.
-        .environmentObject(weather)
-        .environmentObject(trip)
+        .task { await currency.refresh() }
+        .environmentObject(translations)
     }
 
     @ViewBuilder
@@ -113,12 +106,8 @@ struct TravelDashboard: View {
                     }
                 }
             }
-        case .trip:
-            NavigationStack {
-                TravelRecordsView(currency: currency, cities: readinessCities, acceptsIncomingDocuments: tab == 1 && !hasModal)
-                    .navigationTitle("My Trip")
-                    .toolbar { ToolbarItem(placement: .topBarTrailing) { settingsButton } }
-            }
+        case .currency:
+            CurrencyConverterView(store: currency, saved: savedConversions, onSettings: { settings = true })
         case .time:
             NavigationStack {
                 world.navigationTitle("Time")
@@ -136,25 +125,24 @@ struct TravelDashboard: View {
         Button { settings = true } label: { Image(systemName: "gearshape") }
             .tripToolbarButtonStyle().accessibilityLabel("Settings")
     }
-    private func openTrip() {
-        if DashboardTab.decode(savedTabs).contains(.trip) { tab = DashboardTab.trip.rawValue }
-        else { tool = .trip }
-    }
     private func repairTabSelection() {
         let visible = DashboardTab.decode(savedTabs)
         if !visible.contains(where: { $0.rawValue == tab }) { tab = visible[0].rawValue }
     }
 
-    private var hasModal: Bool { tool != nil || homeRecord != nil || homeDocument != nil || picker != nil || settings || customizingHome || customizingTabs }
-    private func routeInbox() {
-        guard phase == .active, documentInbox.url != nil, !hasModal else { return }
-        editingHome = false; editingTabs = false
-        openTrip()
-    }
+    private var hasModal: Bool { tool != nil || picker != nil || settings || customizingHome || customizingTabs }
     private var cityPicker: some View {
         TripCityPicker { city in
             if picker == "home" {
                 clock.edit { clock.homeMode = .manual; clock.homeCityID = city.id }
+            } else if picker == "add" {
+                if city.id == destinationID || (clock.homeMode == .manual && city.id == clock.homeCityID) || clock.cityIDs.contains(city.id) {
+                    return "This city is already shown. Choose another city."
+                }
+                guard clock.cityIDs.count < UsefulTravelClockStore.maxCities else {
+                    return "Your saved city list is full. Remove a city before adding another."
+                }
+                clock.toggleCity(city.id)
             } else if let selection = picker, selection.hasPrefix("city:") {
                 let previous = String(selection.dropFirst(5))
                 if city.id != previous && !clock.replaceComparisonCity(previous, with: city.id, destinationID: destinationID) {
@@ -173,54 +161,36 @@ struct TravelDashboard: View {
                 guard phase == .active && !hasModal && tab == 0 else { return }
                 editingTabs = false; editingHome = true
             },
-            open: openHomeSection, chooseCity: { picker = $0 },
-            openRecord: { homeRecord = $0 }, openDocument: { document in
-                do { homeDocument = TripPreviewFile(url: try trip.previewURL(document)) }
-                catch { trip.error = error.localizedDescription }
-            })
+            open: openHomeSection, chooseCity: { picker = $0 })
     }
     private func openHomeSection(_ section: HomeSection) {
         switch section {
         case .clocks:
             if DashboardTab.decode(savedTabs).contains(.time) { tab = DashboardTab.time.rawValue }
             else { tool = .world }
-        case .currency: tool = .currency
-        case .trip: openTrip()
-        case .weather: tool = .weather
-        case .documents: tool = .documents
-        case .readiness: tool = .readiness
+        case .currency:
+            if DashboardTab.decode(savedTabs).contains(.currency) { tab = DashboardTab.currency.rawValue }
+            else { tool = .currency }
         }
     }
     @ViewBuilder
     private func toolScreen(_ selection: DashboardTool) -> some View {
-        if selection == .currency {
-            CurrencyConverterView(store: currency, onBack: { tool = nil })
-        } else {
+        switch selection {
+        case .currency:
+            CurrencyConverterView(store: currency, saved: savedConversions, onBack: { tool = nil })
+        case .world:
             NavigationStack {
-                Group {
-                    switch selection {
-                    case .world:
-                        world.navigationTitle("Time")
-                            .sheet(isPresented: Binding(get: { picker != nil }, set: { if !$0 { picker = nil } })) { cityPicker }
-                    case .weather: TripWeatherSearchView(home: clock.homeMode == .manual ? clock.homeCity : nil, destination: destination)
-                    case .documents: TripDocumentsView()
-                    case .readiness: TripReadinessView(currency: currency, cities: readinessCities)
-                    case .trip: TravelRecordsView(currency: currency, cities: readinessCities).navigationTitle("My Trip")
-                    case .currency: EmptyView()
-                    }
-                }.toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { tool = nil } } }
+                world.navigationTitle("Time")
+                    .sheet(isPresented: Binding(get: { picker != nil }, set: { if !$0 { picker = nil } })) { cityPicker }
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { tool = nil } } }
             }
         }
-    }
-    private var readinessCities: [City] {
-        var seen = Set<String>()
-        return [clock.homeMode == .manual ? clock.homeCity : nil, destination].compactMap { $0 }.filter { seen.insert($0.id).inserted }
     }
     private var comparisonCities: [City] {
         clock.comparisonCities(destinationID: destinationID)
     }
     private var world: some View {
-        TripVisibleTimeline(interval: 30, enabled: phase == .active && ((tab == DashboardTab.time.rawValue && !hasModal && !editingTabs) || (tool == .world && picker == nil && !editingTabs))) { context in
+        TripVisibleTimeline(enabled: phase == .active && ((tab == DashboardTab.time.rawValue && !hasModal && !editingTabs) || (tool == .world && picker == nil && !editingTabs))) { context in
             let date = context.date.addingTimeInterval(shift * 3600)
             let timeWidth = typeSize < .xxLarge ? alignedComparisonTimeWidth(at: date) : comparisonTimeWidth
             ScrollView {
@@ -235,6 +205,11 @@ struct TravelDashboard: View {
                         HStack {
                             TripSectionLabel(title: "Other cities", symbol: "globe", color: .indigo)
                             Spacer(minLength: 8)
+                            if editingCities || comparisonCities.isEmpty {
+                                Button { picker = "add" } label: {
+                                    Image(systemName: "plus").frame(minWidth: 44, minHeight: 44)
+                                }.tripButtonStyle().accessibilityLabel("Add a city")
+                            }
                             if editingCities || !comparisonCities.isEmpty {
                                 Button(editingCities ? "Done" : "Edit") { editingCities.toggle() }
                                     .tripButtonStyle()
@@ -328,6 +303,9 @@ struct TravelDashboard: View {
                 HStack {
                     Image(systemName: "line.3.horizontal").foregroundStyle(.secondary).accessibilityHidden(true)
                     Spacer()
+                    Button(role: .destructive) { clock.removeCity(city.id) } label: {
+                        Image(systemName: "minus.circle").frame(minWidth: 44, minHeight: 44)
+                    }.tripButtonStyle().accessibilityLabel("Remove " + city.name)
                     Button { picker = "city:" + city.id } label: {
                         Image(systemName: "pencil").frame(minWidth: 44, minHeight: 44)
                     }.tripButtonStyle().accessibilityLabel("Change " + city.name)
@@ -400,7 +378,7 @@ struct TravelDashboard: View {
                 let minutes = TimeEngine.timeDifferenceMinutes(date, timeZoneID: zone, homeTimeZoneID: clock.homeTimeZoneID)
                 Text(TimeEngine.formatCityOffset(minutes)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel(minutes == 0 ? "Same time as Home" : TimeEngine.formatDifference(minutes) + " of Home")
+                    .accessibilityLabel(TimeEngine.differenceFromHome(minutes))
             }
         }
     }
@@ -432,9 +410,11 @@ struct TripCityPicker: View {
     var body: some View {
         NavigationStack {
             List {
-                if query.isEmpty { Text("Search for a city") }
-                else {
-                    ForEach(CitySearch.search(query, in: clock.allCities)) { city in
+                let results = CitySearch.search(query, in: clock.allCities)
+                if results.isEmpty {
+                    ContentUnavailableView.search(text: query)
+                } else {
+                    ForEach(results) { city in
                         Button(city.label) { selectionError = select(city) }
                     }
                 }
@@ -452,10 +432,9 @@ struct TripCityPicker: View {
 
 #if DEBUG
 extension TravelDashboard {
-    init(tutorialCurrency currency: ConverterStore, trip: TripStore, weather: TripWeatherStore, shift: Double = 0, reordering: Bool = false, initialTool: DashboardTool? = nil) {
+    init(tutorialCurrency currency: ConverterStore, translations: TranslationStore, shift: Double = 0, reordering: Bool = false, initialTool: DashboardTool? = nil) {
         self.init(currency: currency)
-        _trip = StateObject(wrappedValue: trip)
-        _weather = StateObject(wrappedValue: weather)
+        _translations = StateObject(wrappedValue: translations)
         _shift = State(initialValue: shift)
         _tool = State(initialValue: initialTool)
         _editingCities = State(initialValue: reordering)
@@ -466,16 +445,6 @@ extension TravelDashboard {
 
 
 enum DashboardTool: String, Identifiable {
-    case currency, world, weather, documents, readiness, trip
+    case currency, world
     var id: String { rawValue }
-    var accent: Color {
-        switch self {
-        case .currency: return .blue
-        case .trip: return .teal
-        case .world: return .indigo
-        case .weather: return .orange
-        case .documents: return .purple
-        case .readiness: return .green
-        }
-    }
 }

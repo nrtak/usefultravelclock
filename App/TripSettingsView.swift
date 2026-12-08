@@ -99,11 +99,8 @@ private struct TripCreditsView: View {
             Section("Project foundations") { Text("Clock and currency tools build on UsefulTravelClock and SimpleCurrency. Original contributor and license notices are retained in the source repository.") }
             Section("Services & frameworks") {
                 LabeledContent("Reference rates", value: "Frankfurter")
-                LabeledContent("Weather", value: "Apple WeatherKit")
-                LabeledContent("City search", value: "Apple Maps")
                 LabeledContent("Text recognition", value: "Apple Vision & VisionKit")
                 LabeledContent("Translation", value: "Apple Translation")
-                Text("Weather source links appear beside Apple Weather credits in the weather views.").font(.subheadline).foregroundStyle(.secondary)
             }
         }.navigationTitle("About Timi Clock").navigationBarTitleDisplayMode(.inline)
     }

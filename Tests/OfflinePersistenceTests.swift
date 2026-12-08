@@ -39,10 +39,10 @@ final class OfflinePersistenceTests: XCTestCase {
         XCTAssertNotNil(UIImage(contentsOfFile: photoURL.path))
 
         let tripDirectory = directory.appendingPathComponent("Trip")
-        let trip = TripStore(directory: tripDirectory)
+        let trip = TranslationStore(directory: tripDirectory)
         let translation = TranslationRecord(text: "Un café, por favor.", note: "Ordering at the café", image: photo)
         XCTAssertTrue(trip.saveTranslation(translation))
-        let reopenedTrip = TripStore(directory: tripDirectory)
+        let reopenedTrip = TranslationStore(directory: tripDirectory)
         let restoredTranslation = try XCTUnwrap(reopenedTrip.translations.first)
         XCTAssertEqual(restoredTranslation.id, translation.id)
         XCTAssertEqual(restoredTranslation.text, translation.text)

@@ -1,27 +1,19 @@
 import SwiftUI
 
 enum HomeSection: String, CaseIterable, Identifiable {
-    case clocks, currency, trip, weather, documents, readiness
+    case clocks, currency
     var id: String { rawValue }
-    static let defaults = "clocks,currency,trip"
+    static let defaults = "clocks,currency"
     var title: String {
         switch self {
         case .clocks: return "Home & destination time"
         case .currency: return "Currency"
-        case .trip: return "Next booking"
-        case .weather: return "Weather"
-        case .documents: return "Saved document"
-        case .readiness: return "Before you leave"
         }
     }
     var symbol: String {
         switch self {
         case .clocks: return "clock"
         case .currency: return "banknote"
-        case .trip: return "suitcase"
-        case .weather: return "cloud.sun"
-        case .documents: return "doc.text"
-        case .readiness: return "checklist"
         }
     }
     static func decode(_ value: String) -> [Self] {
@@ -62,6 +54,11 @@ enum HomeSection: String, CaseIterable, Identifiable {
 enum HomeLayout {
     static let spacing: CGFloat = 10
     static let padding: CGFloat = 12
+    static func heightPerCard(in height: CGFloat, count: Int) -> CGFloat {
+        guard count > 0, height.isFinite else { return 0 }
+        let gaps = CGFloat(count - 1) * spacing
+        return max(0, height - 2 * padding - gaps) / CGFloat(count)
+    }
     static func capacity(height: CGFloat, cardHeight: CGFloat) -> Int {
         guard height.isFinite, cardHeight.isFinite, cardHeight > 0 else { return 0 }
         let space = max(0, height - 2 * padding)

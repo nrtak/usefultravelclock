@@ -6,16 +6,15 @@ struct TripVisibleTimelineContext { let date: Date }
 struct TripVisibleTimeline<Content: View>: View {
     @Environment(\.scenePhase) private var phase
     @State private var visible = false
-    let interval: TimeInterval
     let enabled: Bool
     private let content: (TripVisibleTimelineContext) -> Content
-    init(interval: TimeInterval, enabled: Bool = true, @ViewBuilder content: @escaping (TripVisibleTimelineContext) -> Content) {
-        self.interval = interval; self.enabled = enabled; self.content = content
+    init(enabled: Bool = true, @ViewBuilder content: @escaping (TripVisibleTimelineContext) -> Content) {
+        self.enabled = enabled; self.content = content
     }
     var body: some View {
         Group {
             if visible && phase == .active && enabled {
-                TimelineView(.periodic(from: .now, by: interval)) { context in content(TripVisibleTimelineContext(date: context.date)) }
+                TimelineView(.everyMinute) { context in content(TripVisibleTimelineContext(date: context.date)) }
             } else {
                 content(TripVisibleTimelineContext(date: Date()))
             }

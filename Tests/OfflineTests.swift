@@ -22,13 +22,6 @@ final class OfflineTests: XCTestCase {
         XCTAssertEqual(store.snapshot?.fetchedAt, snapshot.fetchedAt)
         XCTAssertEqual(store.savedDraft()?.ratesCheckedAt, snapshot.fetchedAt)
     }
-    @MainActor
-    func testOfflineWeatherLocationSearchIgnoresCaseAccentsAndDuplicates() {
-        let place = WeatherLocation(name: "São Paulo", latitude: -23.55, longitude: -46.63)
-        let other = WeatherLocation(name: "Tokyo", latitude: 35.68, longitude: 139.76)
-        XCTAssertEqual(TripWeatherStore.savedLocations(matching: "  SAO  ", in: [place, place, other]).map(\.id), [place.id])
-        XCTAssertTrue(TripWeatherStore.savedLocations(matching: "London", in: [place, other]).isEmpty)
-    }
     func testBundledRatesAreIncluded() throws {
         let ratesURL = try XCTUnwrap(Bundle.main.url(forResource: "BundledRates", withExtension: "json"))
         let rows = try JSONDecoder().decode([Rate].self, from: Data(contentsOf: ratesURL))

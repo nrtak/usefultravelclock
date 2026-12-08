@@ -33,6 +33,8 @@ struct PriceImageView: View {
     @State private var scanID = UUID()
     @State private var includeUnmarked = false
     @State private var editingPrice: RecognizedPrice?
+    @State private var choosingCurrency = false
+    @State private var recognizedPhotoText: String?
     @State private var choosesPhoto = false
     @State private var captureID: UUID?
     @State private var capturingPhoto = false
@@ -58,11 +60,11 @@ struct PriceImageView: View {
     }
     private func content(cameraHeight: CGFloat, pageSize: Int) -> some View {
         VStack(spacing: 10) {
-            CurrencyPairControl(store: store)
+            CurrencyPairControl(store: store) { choosingCurrency = $0 }
             Toggle("Include unmarked numbers", isOn: $includeUnmarked).font(.subheadline)
             HStack(spacing: 8) {
                 priceModeButton("Live Camera", icon: "camera.viewfinder", selected: live) {
-                    photoRevision = UUID(); photo = nil; busy = false; live = true; data = nil; prices = []; page = 0
+                    photoRevision = UUID(); recognizedPhotoText = nil; photo = nil; busy = false; live = true; data = nil; prices = []; page = 0
                     pricesHeld = false; scanID = UUID(); error = ""
                     captureID = nil; capturingPhoto = false; referencePhoto = nil; noPriceFound = false
                     scanningPaused = false
@@ -74,12 +76,13 @@ struct PriceImageView: View {
             .photosPicker(isPresented: $choosesPhoto, selection: $photo, matching: .images)
             SavedConversionNotice(saved: savedPrices) { showsSavedPrices = true }
             if live {
-                LiveTextCamera(covered: choosesPhoto || showsSavedPrices || priceDraft != nil || editingPrice != nil, recognitionEnabled: live && !pricesHeld && !scanningPaused && !busy, onText: captureLivePrices, onError: { error = $0; capturingPhoto = false }, resetID: scanID, captureID: captureID, onPhoto: { image in
+                LiveTextCamera(covered: choosingCurrency || choosesPhoto || showsSavedPrices || priceDraft != nil || editingPrice != nil, recognitionEnabled: live && !pricesHeld && !scanningPaused && !busy, onText: captureLivePrices, onError: { error = $0; capturingPhoto = false }, resetID: scanID, captureID: captureID, onPhoto: { image in
+                    guard live else { return }
                     let manualCapture = capturingPhoto
                     capturingPhoto = false
                     guard let raw = ConversionPhoto.jpeg(from: image) else { error = "Couldn’t read that photo."; return }
                     referencePhoto = raw
-                    if manualCapture { Task { await recognize(raw) } }
+                    if manualCapture { startRecognition(raw) }
                 }).frame(height: cameraHeight).clipShape(RoundedRectangle(cornerRadius: 14))
                     .overlay(alignment: .bottom) {
                         Button { capturingPhoto = true; captureID = UUID() } label: {
@@ -144,24 +147,31 @@ struct PriceImageView: View {
             Spacer()
         }.padding().navigationTitle("Photo prices").navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showsSavedPrices) { SavedConversionsView(saved: savedPrices) }
-        .sheet(item: $priceDraft) { draft in SaveConversionView(draft: draft, initialPhoto: referencePhoto ?? data, saved: savedPrices) }
+        .sheet(item: $priceDraft) { draft in SaveConversionView(draft: draft, initialPhoto: live ? referencePhoto : data, saved: savedPrices) }
         .task(id: scanID) {
             noPriceFound = false
             do { try await Task.sleep(for: .seconds(6)) } catch { return }
             if live && prices.isEmpty { noPriceFound = true }
         }
         .onChange(of: pageSize) { _, _ in page = 0 }
-        .onChange(of: includeUnmarked) { _, _ in
-            prices = []; page = 0; pricesHeld = false; captureID = nil; capturingPhoto = false; scanID = UUID()
-            if !live, let data { Task { await recognize(data) } }
-        }
+        .onChange(of: includeUnmarked) { _, _ in refreshRecognizedPrices() }
+        .onChange(of: store.source) { _, _ in refreshRecognizedPrices() }
         .task(id: photo) {
             guard let selected = photo else { return }
-            let revision = UUID(); photoRevision = revision; busy = false
+            let revision = UUID()
+            photoRevision = revision
+            live = false; busy = true; error = ""; recognizedPhotoText = nil
+            data = nil; referencePhoto = nil; prices = []; page = 0
+            captureID = nil; capturingPhoto = false
+            defer {
+                if photoRevision == revision { busy = false }
+                if !Task.isCancelled, photo == selected { photo = nil }
+            }
             do {
-                if let raw = try await selected.loadTransferable(type: Data.self), !Task.isCancelled, photoRevision == revision {
-                    await recognize(raw, revision: revision)
-                }
+                let raw = try await selected.loadTransferable(type: Data.self)
+                guard !Task.isCancelled, photoRevision == revision else { return }
+                guard let raw else { error = "Couldn’t read that photo. Choose another image."; return }
+                await recognize(raw, revision: revision)
             } catch { if !Task.isCancelled && photoRevision == revision { self.error = error.localizedDescription } }
         }
         .onDisappear { photoRevision = UUID(); busy = false }
@@ -191,27 +201,42 @@ struct PriceImageView: View {
         pricesHeld = true
         referencePhoto = nil; captureID = UUID()
     }
-    private func recognize(_ raw: Data, revision suppliedRevision: UUID? = nil) async {
-        let revision = suppliedRevision ?? UUID()
+    private func startRecognition(_ raw: Data) {
+        let revision = UUID()
         photoRevision = revision
+        Task { await recognize(raw, revision: revision) }
+    }
+    private func recognize(_ raw: Data, revision: UUID) async {
+        guard !Task.isCancelled, photoRevision == revision else { return }
         guard let sanitized = ConversionPhoto.jpeg(from: raw) else { error = "Couldn’t read that image."; return }
-        live = false; data = sanitized; busy = true; error = ""; defer { if photoRevision == revision { busy = false } }
+        live = false; data = sanitized; recognizedPhotoText = nil; referencePhoto = nil; prices = []; page = 0; busy = true; error = ""; defer { if photoRevision == revision { busy = false } }
         do {
             let text = try await ImageText.read(sanitized).map(\.text).joined(separator: "\n")
             guard !Task.isCancelled, photoRevision == revision else { return }
-            prices = PriceRecognition.read(text, currency: .named(store.source), includeUnmarked: includeUnmarked)
-            page = 0
-            if prices.isEmpty { error = "No marked prices found. Include a currency symbol, code or price label in the photo." }
+            recognizedPhotoText = text
+            refreshRecognizedPrices()
         } catch { if !Task.isCancelled && photoRevision == revision { self.error = error.localizedDescription } }
+    }
+    private func refreshRecognizedPrices() {
+        page = 0
+        prices = []
+        error = ""
+        if live {
+            referencePhoto = nil; pricesHeld = false; captureID = nil
+            capturingPhoto = false; scanID = UUID()
+        } else if let recognizedPhotoText {
+            prices = PriceRecognition.read(recognizedPhotoText, currency: .named(store.source), includeUnmarked: includeUnmarked)
+            if prices.isEmpty { error = "No matching prices found. Check the From currency or choose another photo." }
+        }
     }
     private func preparePriceSave(_ value: Decimal) {
         guard let rate = store.source == store.target ? Decimal(1) : store.snapshot?.multiplier(from: store.source, to: store.target) else {
-            error = "Rate unavailable. Return to Conversions and refresh rates."; return
+            error = "Rate unavailable. Return to Currency and refresh rates."; return
         }
         priceDraft = SavedConversion(id: UUID(), savedAt: Date(), source: store.source, target: store.target,
             amount: value, multiplier: rate, convertedAmount: value * rate,
             rateDates: store.source == store.target ? [] : store.snapshot?.dates(from: store.source, to: store.target) ?? [],
-            ratesCheckedAt: store.snapshot?.fetchedAt, note: "", photoFilename: nil)
+            ratesCheckedAt: store.source == store.target ? nil : store.snapshot?.fetchedAt, note: "", photoFilename: nil)
     }
     private func convert(_ value: Decimal) -> String {
         guard let rate = store.source == store.target ? Decimal(1) : store.snapshot?.multiplier(from: store.source, to: store.target) else { return "Rate unavailable" }
@@ -222,6 +247,7 @@ struct TripTranslateView: View {
     var onClose: (() -> Void)? = nil
     var active = true
     @State private var choosingTranslationPhoto = false
+    @State private var loadingTranslationPhoto = false
     @State private var leavingTranslation = false
     private var translationCovered: Bool { !active || choosingTranslationPhoto || saved || languageSide != nil || leavingTranslation }
     @State private var savedTranslationID: UUID?
@@ -230,6 +256,10 @@ struct TripTranslateView: View {
     }
     @discardableResult
     private func saveCurrentTranslation() -> Bool {
+        if savedTranslationID == translationSaveID, trip.translations.contains(where: { $0.id == translationSaveID }) {
+            message = "Saved on this iPhone"
+            return true
+        }
         if trip.saveTranslation(TranslationRecord(id: translationSaveID, text: output, note: note, image: image)) {
             savedTranslationID = translationSaveID
             message = "Saved on this iPhone"
@@ -238,7 +268,7 @@ struct TripTranslateView: View {
         message = trip.error ?? "Could not save. Keep this screen open and tap Save to retry."
         return false
     }
-    @EnvironmentObject private var trip: TripStore
+    @EnvironmentObject private var trip: TranslationStore
     @State private var translationSaveID = UUID()
     @State private var photo: PhotosPickerItem?
     @State private var image: Data?
@@ -290,7 +320,7 @@ struct TripTranslateView: View {
                         translationModeButton("Text", icon: "text.alignleft", selected: !liveTranslation && image == nil) { photo = nil; liveScanID = UUID(); keepingPhoto = false; liveTranslation = false; image = nil }
                         translationModeButton("Live camera", icon: "camera.viewfinder", selected: liveTranslation) { photo = nil; resetTranslationScan(); liveTranslation = true }
                         Spacer(minLength: 0)
-                        Button { choosingTranslationPhoto = true } label: {
+                        Button { photo = nil; choosingTranslationPhoto = true } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: "photo")
                                 Text("Photo").font(.subheadline)
@@ -315,6 +345,10 @@ struct TripTranslateView: View {
                                     guard generation == liveScanID && liveTranslation else { return }
                                     input = recognized
                                     if input.isEmpty { message = "No text found. Move closer or try another photo."; return }
+                                    guard !Locale.Language(identifier: source).isEquivalent(to: Locale.Language(identifier: target)) else {
+                                        message = "Choose two different languages to translate."
+                                        return
+                                    }
                                     let next = TranslationSession.Configuration(source: Locale.Language(identifier: source), target: Locale.Language(identifier: target))
                                     if config == next { config?.invalidate() } else { config = next }
                                 } catch { if generation == liveScanID && liveTranslation { message = "Couldn’t read photo. Tap Scan again to retry." } }
@@ -337,13 +371,17 @@ struct TripTranslateView: View {
                         Text("Translates as you point the camera at text.").font(.subheadline).foregroundStyle(.secondary)
                     }
                     if let image, let ui = UIImage(data: image) { Image(uiImage: ui).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: 100) }
-                    TextField("Enter text, or choose a photo to read it", text: $input, axis: .vertical).lineLimit(3...5).textFieldStyle(.roundedBorder).accessibilityLabel("Text to translate")
+                    TextField("Enter text, or choose a photo to read it", text: Binding(get: { input }, set: { value in
+                        guard input != value else { return }
+                        if loadingTranslationPhoto { photo = nil; liveScanID = UUID(); loadingTranslationPhoto = false }
+                        config = nil; input = value; output = ""; message = ""
+                    }), axis: .vertical).lineLimit(3...5).textFieldStyle(.roundedBorder).accessibilityLabel("Text to translate")
                     Button {
                         output = ""; message = "Translating…"
                         let next = TranslationSession.Configuration(source: Locale.Language(identifier: source), target: Locale.Language(identifier: target))
                         if config == next { config?.invalidate() } else { config = next }
                     } label: { Label("Translate", systemImage: "arrow.right").frame(maxWidth: .infinity) }
-                    .tripButtonStyle(primary: true).disabled(input.isEmpty || Locale.Language(identifier: source).isEquivalent(to: Locale.Language(identifier: target)))
+                    .tripButtonStyle(primary: true).disabled(loadingTranslationPhoto || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || Locale.Language(identifier: source).isEquivalent(to: Locale.Language(identifier: target)))
                 }.tripPanel(accent: .blue)
                 VStack(alignment: .leading, spacing: 10) {
                     TripSectionLabel(title: "Translation", symbol: "character.bubble.fill", color: .purple)
@@ -354,7 +392,7 @@ struct TripTranslateView: View {
             }.padding(12)
         }.scrollBounceBehavior(.basedOnSize).background(Color(.systemGroupedBackground)).navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .confirmationAction) {
-            TripActionButton("Save", primary: true) { saveCurrentTranslation() }.disabled(output.isEmpty && image == nil)
+            TripActionButton("Save", primary: true) { saveCurrentTranslation() }.disabled(loadingTranslationPhoto || (output.isEmpty && image == nil))
         }.tripToolbarBackground() }
         .toolbar {
             if let onClose {
@@ -390,19 +428,16 @@ struct TripTranslateView: View {
         .task(id: liveText) {
             guard liveTranslation && !livePaused && !translationCovered else { return }
             do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
-            guard !Task.isCancelled, !translationCovered else { return }
-            input = liveText
-            if liveText.isEmpty { output = ""; return }
+            guard !Task.isCancelled, liveTranslation, !livePaused, !keepingPhoto, !translationCovered else { return }
+            guard !Locale.Language(identifier: source).isEquivalent(to: Locale.Language(identifier: target)) else { return }
+            input = liveText; output = ""
+            guard !liveText.isEmpty else { config = nil; return }
             let next = TranslationSession.Configuration(source: Locale.Language(identifier: source), target: Locale.Language(identifier: target))
             if config == next { config?.invalidate() } else { config = next }
         }
         .onChange(of: translationCovered) { _, covered in if covered { config = nil } }
-        .onChange(of: liveTranslation) { _, active in
-            liveText = ""; message = ""; livePaused = false
-            if active { resetTranslationScan() }
-        }
-        .onChange(of: source) { _, _ in config = nil; preparationConfig = nil; output = ""; liveText = "" }
-        .onChange(of: target) { _, _ in config = nil; preparationConfig = nil; output = ""; liveText = "" }
+        .onChange(of: source) { _, _ in resetLanguagePair() }
+        .onChange(of: target) { _, _ in resetLanguagePair() }
         .task(id: source + "|" + target) { await checkOfflineLanguages() }
         .translationTask(preparationConfig) { session in
             let selectedSource = source, selectedTarget = target
@@ -417,11 +452,22 @@ struct TripTranslateView: View {
         }
         .translationTask(config) { session in await translate(using: session) }
         .task(id: photo) {
-            guard let selected = photo else { return }
-            let generation = liveScanID
+            guard let selected = photo else { loadingTranslationPhoto = false; return }
+            let generation = UUID()
+            liveScanID = generation; liveTranslation = false; liveCaptureID = nil
+            keepingPhoto = false; config = nil; loadingTranslationPhoto = true
+            message = "Reading photo…"
+            defer {
+                if generation == liveScanID { loadingTranslationPhoto = false }
+                if !Task.isCancelled, photo == selected { photo = nil }
+            }
             do {
-                guard let raw = try await selected.loadTransferable(type: Data.self), !Task.isCancelled,
-                      generation == liveScanID, let cleaned = ConversionPhoto.jpeg(from: raw) else { return }
+                let raw = try await selected.loadTransferable(type: Data.self)
+                guard !Task.isCancelled, generation == liveScanID else { return }
+                guard let raw, let cleaned = ConversionPhoto.jpeg(from: raw) else {
+                    message = "Couldn’t read that photo. Choose another image."
+                    return
+                }
                 let recognized = try await ImageText.read(cleaned).map(\.text).joined(separator: "\n")
                 guard !Task.isCancelled, generation == liveScanID else { return }
                 liveTranslation = false; image = cleaned; input = recognized; output = ""
@@ -429,17 +475,18 @@ struct TripTranslateView: View {
             } catch { if !Task.isCancelled && generation == liveScanID { message = error.localizedDescription } }
         }
         .onChange(of: active) { _, active in
-            if !active { config = nil; preparationConfig = nil; liveCaptureID = nil; liveScanID = UUID(); keepingPhoto = false; livePaused = true }
+            if !active { loadingTranslationPhoto = false; config = nil; preparationConfig = nil; liveCaptureID = nil; liveScanID = UUID(); keepingPhoto = false; livePaused = true }
         }
-        .onDisappear { config = nil; preparationConfig = nil; liveCaptureID = nil; liveScanID = UUID(); keepingPhoto = false }
+        .onDisappear { loadingTranslationPhoto = false; config = nil; preparationConfig = nil; liveCaptureID = nil; liveScanID = UUID(); keepingPhoto = false }
         .sheet(isPresented: $saved) { SavedTranslationsView() }
     }
     private func translate(using session: TranslationSession) async {
             let requested = input
+            guard !requested.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
             let requestedSource = source, requestedTarget = target
             do {
                 let status = await LanguageAvailability().status(from: Locale.Language(identifier: requestedSource), to: Locale.Language(identifier: requestedTarget))
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, requested == input, requestedSource == source, requestedTarget == target else { return }
                 if connection.isOffline && status != .installed {
                     message = "Offline · these languages are not downloaded. Prepare them while connected. Saved translations are still available."
                     return
@@ -464,6 +511,12 @@ struct TripTranslateView: View {
         case .unsupported: languageStatus = "This language pair is unavailable"
         @unknown default: languageStatus = "Offline language availability unknown"
         }
+    }
+    private func resetLanguagePair() {
+        config = nil; preparationConfig = nil; output = ""; liveText = ""
+        languageStatus = "Checking offline languages…"
+        message = Locale.Language(identifier: source).isEquivalent(to: Locale.Language(identifier: target))
+            ? "Choose two different languages to translate." : ""
     }
     private func resetTranslationScan() {
         livePaused = false; liveText = ""; image = nil; input = ""; output = ""; message = ""
@@ -501,7 +554,7 @@ struct TripTranslateView: View {
 
 }
 struct SavedTranslationEditor: View {
-    @EnvironmentObject private var trip: TripStore
+    @EnvironmentObject private var trip: TranslationStore
     @Environment(\.dismiss) private var dismiss
     @State var record: TranslationRecord
     @State private var deleting = false

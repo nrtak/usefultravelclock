@@ -1,0 +1,88 @@
+import SwiftUI
+
+struct TranslationRecord: Codable, Identifiable {
+    var id = UUID()
+    var text: String
+    var note: String
+    var image: Data?
+    var title: String? = nil
+    var displayTitle: String {
+        if let title, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return title }
+        return text.isEmpty ? "Saved image" : text
+    }
+    func matches(_ query: String) -> Bool {
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return query.isEmpty || [title ?? "", text, note].contains { $0.localizedStandardContains(query) }
+    }
+}
+
+enum TripSaveError {
+    static func message(_ error: Error) -> String {
+        let failure = error as NSError
+        if failure.domain == NSCocoaErrorDomain && failure.code == CocoaError.fileWriteOutOfSpace.rawValue {
+            return "Your iPhone does not have enough free storage. Free space in iPhone Settings, then return here and retry."
+        }
+        if let underlying = failure.userInfo[NSUnderlyingErrorKey] as? Error {
+            let nested = underlying as NSError
+            if nested.domain == NSPOSIXErrorDomain && nested.code == 28 {
+                return "Your iPhone does not have enough free storage. Free space in iPhone Settings, then return here and retry."
+            }
+        }
+        return failure.localizedDescription
+    }
+}
+
+@MainActor final class TranslationStore: ObservableObject {
+    @Published private(set) var translations: [TranslationRecord] = []
+    @Published var error: String?
+    private var translationWritesBlocked = false
+    private var deletedTranslation: (record: TranslationRecord, index: Int)?
+    @Published private(set) var canUndoTranslationDeletion = false
+    private let directory: URL
+    init(directory: URL? = nil) {
+        self.directory = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("TripNotes")
+        do {
+            try FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true)
+            let url = self.directory.appendingPathComponent("translations.json")
+            if FileManager.default.fileExists(atPath: url.path) { translations = try JSONDecoder().decode([TranslationRecord].self, from: Data(contentsOf: url)) }
+        } catch { translationWritesBlocked = true; self.error = "Saved translations could not be loaded. The original file has been preserved: " + TripSaveError.message(error) }
+    }
+    func saveTranslation(_ entry: TranslationRecord) -> Bool {
+        guard !translationWritesBlocked else { error = "Existing translations could not be read and have not been replaced. Retry opening the app before saving a translation."; return false }
+        do {
+            var next = translations
+            if let index = next.firstIndex(where: { $0.id == entry.id }) { next[index] = entry } else { next.insert(entry, at: 0) }
+            try JSONEncoder().encode(next).write(to: directory.appendingPathComponent("translations.json"), options: [.atomic, .completeFileProtection])
+            translations = next
+            if deletedTranslation?.record.id == entry.id {
+                deletedTranslation = nil
+                canUndoTranslationDeletion = false
+            }
+            error = nil
+            return true
+        } catch { self.error = TripSaveError.message(error); return false }
+    }
+    @discardableResult
+    func deleteTranslation(_ id: UUID) -> Bool {
+        guard !translationWritesBlocked, let index = translations.firstIndex(where: { $0.id == id }) else { return false }
+        let entry = translations[index]
+        var next = translations; next.remove(at: index)
+        do {
+            try JSONEncoder().encode(next).write(to: directory.appendingPathComponent("translations.json"), options: [.atomic, .completeFileProtection])
+            translations = next; deletedTranslation = (entry, index); canUndoTranslationDeletion = true; error = nil
+            return true
+        } catch { self.error = TripSaveError.message(error); return false }
+    }
+    @discardableResult
+    func undoTranslationDeletion() -> Bool {
+        guard !translationWritesBlocked, let deletedTranslation else { return false }
+        var next = translations
+        guard !next.contains(where: { $0.id == deletedTranslation.record.id }) else { return false }
+        next.insert(deletedTranslation.record, at: min(deletedTranslation.index, next.count))
+        do {
+            try JSONEncoder().encode(next).write(to: directory.appendingPathComponent("translations.json"), options: [.atomic, .completeFileProtection])
+            translations = next; self.deletedTranslation = nil; canUndoTranslationDeletion = false; error = nil
+            return true
+        } catch { self.error = TripSaveError.message(error); return false }
+    }
+}

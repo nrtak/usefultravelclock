@@ -69,13 +69,13 @@ enum ClockWidgetData {
     static func entry(ids: [String?], date: Date = Date()) -> UsefulTravelClockEntry {
         let shared = UserDefaults.usefultravelclockShared
         let selected = WidgetCitySelection.resolve(ids, available: clockCityDatabase.map(\.id))
+        let homeID = shared.string(forKey: "usefultravelclock-home-city")
         let home = shared.string(forKey: "usefultravelclock-home-mode") == "manual"
-            ? clockCityDatabase.first { $0.id == shared.string(forKey: "usefultravelclock-home-city") }?.timeZoneID ?? TimeZone.current.identifier
+            ? clockCityDatabase.first { $0.id == homeID }?.timeZoneID ?? TimeZone.current.identifier
             : TimeZone.current.identifier
         return UsefulTravelClockEntry(date: date, cityIDs: selected, homeTimeZoneID: home)
     }
     static func timeline(ids: [String?]) -> Timeline<UsefulTravelClockEntry> {
-        let start = Calendar.current.dateInterval(of: .minute, for: Date())!.start
-        return Timeline(entries: (0..<60).map { entry(ids: ids, date: start.addingTimeInterval(Double($0 * 60))) }, policy: .atEnd)
+        entry(ids: ids).hourlyTimeline()
     }
 }

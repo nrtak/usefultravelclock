@@ -12,6 +12,12 @@ final class DashboardClockTests: XCTestCase {
         XCTAssertEqual(TimeEngine.formatCityOffset(-45), "-45 min")
     }
 
+    func testSpokenOffsetsAreRelativeToHome() {
+        XCTAssertEqual(TimeEngine.differenceFromHome(60), "1 hour ahead of Home")
+        XCTAssertEqual(TimeEngine.differenceFromHome(-210), "3 hours 30 minutes behind Home")
+        XCTAssertEqual(TimeEngine.differenceFromHome(0), "Same time as Home")
+    }
+
     func testCityOffsetsFollowHomeDaylightSavingAtTheComparedInstant() throws {
         let formatter = ISO8601DateFormatter()
         let winter = try XCTUnwrap(formatter.date(from: "2026-11-04T12:00:00Z"))

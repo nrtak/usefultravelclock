@@ -27,7 +27,12 @@ final class SavedConversions: ObservableObject {
     func clearSaveNotice() { lastSavedID = nil }
     @Published private(set) var canUndo = false
     @Published var actionError: String?
-    private var removed: [(Int, SavedConversion)] = []
+    private struct RemovedItem {
+        let entry: SavedConversion
+        let nextID: UUID?
+        let photo: Data?
+    }
+    private var removed: [RemovedItem] = []
     private let directory: URL
     private var indexURL: URL { directory.appendingPathComponent("conversions.json") }
 
@@ -47,26 +52,48 @@ final class SavedConversions: ObservableObject {
     func remove(at offsets: IndexSet) {
         let valid = offsets.filter { items.indices.contains($0) }
         guard !valid.isEmpty, loadError == nil else { return }
-        let deleted = valid.map { ($0, items[$0]) }
         var next = items
         next.remove(atOffsets: IndexSet(valid))
         do {
+            let deleted = try valid.map { index -> RemovedItem in
+                let entry = items[index]
+                var photo: Data?
+                if let url = photoURL(for: entry) {
+                    do { photo = try Data(contentsOf: url, options: .mappedIfSafe) }
+                    catch let error as CocoaError where error.code == .fileReadNoSuchFile { }
+                }
+                return RemovedItem(entry: entry, nextID: items.dropFirst(index + 1).first?.id, photo: photo)
+            }
             try JSONEncoder().encode(next).write(to: indexURL, options: [.atomic, .completeFileProtection])
-            if let lastSavedID, deleted.contains(where: { $0.1.id == lastSavedID }) { self.lastSavedID = nil }
+            if let lastSavedID, deleted.contains(where: { $0.entry.id == lastSavedID }) { self.lastSavedID = nil }
             items = next; removed = deleted; canUndo = true; actionError = nil
-            // Keep the photo so Undo restores the original reference image.
+            for item in deleted where item.photo != nil {
+                if let url = photoURL(for: item.entry) {
+                    do { try FileManager.default.removeItem(at: url) }
+                    catch { actionError = "Conversion deleted. Its photo could not be removed from storage." }
+                }
+            }
         } catch { actionError = "Couldn’t delete. Your saved entries were kept. Try again." }
     }
     func undoDelete() {
         guard canUndo, loadError == nil else { return }
         var next = items
-        for (index, entry) in removed.sorted(by: { $0.0 < $1.0 }) where !next.contains(where: { $0.id == entry.id }) {
-            next.insert(entry, at: min(index, next.count))
-        }
+        var restoredFiles: [URL] = []
         do {
+            for item in removed.reversed() where !next.contains(where: { $0.id == item.entry.id }) {
+                if let photo = item.photo, let url = photoURL(for: item.entry) {
+                    try photo.write(to: url, options: [.atomic, .completeFileProtection])
+                    restoredFiles.append(url)
+                }
+                let index = item.nextID.flatMap { id in next.firstIndex { $0.id == id } } ?? next.endIndex
+                next.insert(item.entry, at: index)
+            }
             try JSONEncoder().encode(next).write(to: indexURL, options: [.atomic, .completeFileProtection])
             items = next; removed = []; canUndo = false; actionError = nil
-        } catch { actionError = "Couldn’t restore. Tap Undo to retry." }
+        } catch {
+            for url in restoredFiles { try? FileManager.default.removeItem(at: url) }
+            actionError = "Couldn’t restore. Tap Undo to retry."
+        }
     }
 
     func save(_ draft: SavedConversion, photo: Data?) throws {
@@ -87,6 +114,8 @@ final class SavedConversions: ObservableObject {
         do {
             try JSONEncoder().encode(next).write(to: indexURL, options: [.atomic, .completeFileProtection])
             items = next
+            removed.removeAll { $0.entry.id == entry.id }
+            canUndo = !removed.isEmpty
             lastSavedID = entry.id
         } catch {
             if photo != nil { try? FileManager.default.removeItem(at: photoURL) }

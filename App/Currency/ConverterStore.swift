@@ -38,8 +38,9 @@ final class ConverterStore: ObservableObject {
         var seen = Set<String>()
         favorites = (preferences.stringArray(forKey: "favorites") ?? ["EUR", "JPY", "GBP", "CAD"])
             .filter { codes.contains($0) && seen.insert($0).inserted }
-        if let data = try? Data(contentsOf: self.cacheURL), let cache = try? JSONDecoder().decode(RateSnapshot.self, from: data) {
-            snapshot = cache
+        if let data = try? Data(contentsOf: self.cacheURL), let cache = try? JSONDecoder().decode(RateSnapshot.self, from: data),
+           let valid = cache.validated(at: Date()) {
+            snapshot = valid
         } else if cacheURL == nil, let url = Bundle.main.url(forResource: "BundledRates", withExtension: "json"),
                   let data = try? Data(contentsOf: url),
                   let rows = try? JSONDecoder().decode([Rate].self, from: data), !rows.isEmpty {
@@ -99,7 +100,6 @@ final class ConverterStore: ObservableObject {
         guard let snapshot else { return nil }
         let formatter = DateFormatter()
         formatter.locale = .current
-        formatter.dateStyle = .none
         formatter.timeStyle = .short
         formatter.dateStyle = .short
         return "Updated " + formatter.string(from: snapshot.fetchedAt)
@@ -129,12 +129,13 @@ final class ConverterStore: ObservableObject {
         guard !isLoading else { return }
         if cacheWriteFailed { retrySavingRates() }
         if !force, let snapshot, (0..<(12 * 3600)).contains(Date().timeIntervalSince(snapshot.fetchedAt)), !updateFailed { return }
+        if force { lastManualRefresh = nil }
         guard !isOffline() else { updateFailed = true; return }
         isLoading = true
-        if force { lastManualRefresh = nil }
         defer { isLoading = false }
         do {
-            let fresh = try await service.fetch()
+            let response = try await service.fetch()
+            guard let fresh = response.validated(at: Date()) else { throw URLError(.cannotParseResponse) }
             var combined = Dictionary((snapshot?.rows ?? []).map { ($0.quote, $0) }, uniquingKeysWith: { a, b in a.date >= b.date ? a : b })
             for row in fresh.rows {
                 if let old = combined[row.quote], old.date > row.date { continue }

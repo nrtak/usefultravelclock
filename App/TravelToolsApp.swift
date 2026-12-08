@@ -1,16 +1,21 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct TravelToolsApp: App {
     @StateObject private var currency = ConverterStore()
     @StateObject private var clock = UsefulTravelClockStore()
     @StateObject private var appLock = TripAppLock()
-    @StateObject private var documentInbox = TripDocumentInbox()
     var body: some Scene {
         WindowGroup {
             TripAppLockGate(lock: appLock) { TravelDashboard(currency: currency) }
-                .environmentObject(documentInbox)
-                .onOpenURL { documentInbox.receive($0) }
+                .task {
+                    // Cancel reminders left by older builds without requesting notification access.
+                    let center = UNUserNotificationCenter.current()
+                    let requests = await center.pendingNotificationRequests()
+                    let oldIDs = requests.map(\.identifier).filter { $0.hasPrefix("trip-reminder-") }
+                    if !oldIDs.isEmpty { center.removePendingNotificationRequests(withIdentifiers: oldIDs) }
+                }
                 .environmentObject(appLock)
                 .environmentObject(clock)
                 .preferredColorScheme(clock.preferredColorScheme)

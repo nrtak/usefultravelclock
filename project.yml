@@ -40,27 +40,19 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_CFBundleDisplayName: Timi Clock
         CODE_SIGN_ENTITLEMENTS: UsefulTravelClock/UsefulTravelClock.entitlements
-        INFOPLIST_KEY_NSCameraUsageDescription: Photograph menus, prices, and travel
-          documents.
-        INFOPLIST_KEY_NSFaceIDUsageDescription: Unlock Timi Clock and private hotel and travel details.
+        INFOPLIST_KEY_NSCameraUsageDescription: Scan prices and text for currency conversion and translation.
+        INFOPLIST_KEY_NSFaceIDUsageDescription: Unlock Timi Clock with Face ID.
     info:
       path: UsefulTravelClock/Info.plist
       properties:
         CFBundleName: Timi Clock
-        # Encryption is provided by iOS (CryptoKit, Keychain and HTTPS).
+        # Encryption is provided by iOS (HTTPS and file protection).
         ITSAppUsesNonExemptEncryption: false
-        CFBundleDocumentTypes:
-        - CFBundleTypeName: Travel documents
-          CFBundleTypeRole: Viewer
-          LSHandlerRank: Alternate
-          LSItemContentTypes: [com.adobe.pdf, public.image]
-        LSSupportsOpeningDocumentsInPlace: true
     entitlements:
       path: UsefulTravelClock/UsefulTravelClock.entitlements
       properties:
         com.apple.security.application-groups:
         - group.com.usefultravelclock.app
-        com.apple.developer.weatherkit: true
   UsefulTravelClockWidget:
     type: app-extension
     platform: iOS

@@ -21,6 +21,14 @@ struct UsefulTravelClockEntry: TimelineEntry {
 extension UsefulTravelClockEntry {
     var homeZone: String { homeTimeZoneID }
 
+    func hourlyTimeline() -> Timeline<UsefulTravelClockEntry> {
+        let start = Calendar.current.dateInterval(of: .minute, for: date)?.start ?? date
+        let entries = (0..<60).map { minute in
+            UsefulTravelClockEntry(date: start.addingTimeInterval(Double(minute * 60)), cityIDs: cityIDs, homeTimeZoneID: homeTimeZoneID)
+        }
+        return Timeline(entries: entries, policy: .atEnd)
+    }
+
     func cities(upTo count: Int) -> [City] {
         cityIDs.prefix(count).compactMap { id in clockCityDatabase.first { $0.id == id } }
     }
@@ -37,26 +45,10 @@ struct UsefulTravelClockProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<UsefulTravelClockEntry>) -> Void) {
-        let shared = UserDefaults.usefultravelclockShared
-        var ids = defaultCityIDs
-        if let data = shared.data(forKey: "usefultravelclock-cities"),
-           let decoded = try? JSONDecoder().decode([String].self, from: data) {
-            ids = decoded
-        }
-        let home = shared.string(forKey: "usefultravelclock-home-mode") == "manual"
-            ? CitySearch.city(withID: shared.string(forKey: "usefultravelclock-home-city") ?? defaultCityIDs.first ?? "nyc", in: clockCityDatabase)?.timeZoneID ?? TimeZone.current.identifier
-            : TimeZone.current.identifier
-
-        var entries: [UsefulTravelClockEntry] = []
-        let start = Calendar.current.dateInterval(of: .minute, for: Date())!.start
-        for minute in 0..<60 {
-            let at = start.addingTimeInterval(TimeInterval(minute * 60))
-            entries.append(entry(for: at, fallbackIDs: ids, homeOverride: home))
-        }
-        completion(Timeline(entries: entries, policy: .atEnd))
+        completion(entry(for: Date(), fallbackIDs: defaultCityIDs).hourlyTimeline())
     }
 
-    private func entry(for date: Date, fallbackIDs: [String], homeOverride: String? = nil) -> UsefulTravelClockEntry {
+    private func entry(for date: Date, fallbackIDs: [String]) -> UsefulTravelClockEntry {
         let shared = UserDefaults.usefultravelclockShared
         var ids = fallbackIDs
         if let data = shared.data(forKey: "usefultravelclock-cities"),
@@ -64,9 +56,7 @@ struct UsefulTravelClockProvider: TimelineProvider {
             ids = decoded
         }
         let home: String
-        if let homeOverride {
-            home = homeOverride
-        } else if shared.string(forKey: "usefultravelclock-home-mode") == "manual" {
+        if shared.string(forKey: "usefultravelclock-home-mode") == "manual" {
             home = CitySearch.city(withID: shared.string(forKey: "usefultravelclock-home-city") ?? defaultCityIDs.first ?? "nyc", in: clockCityDatabase)?.timeZoneID ?? TimeZone.current.identifier
         } else {
             home = TimeZone.current.identifier

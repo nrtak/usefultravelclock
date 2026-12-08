@@ -34,9 +34,9 @@ Do not silently fall back to older SDKs or a beta Xcode.
 Configuration and preflight failure paths were checked locally on Windows.
 This machine cannot compile or run iOS software. An actual Xcode 27 build,
 the XCTest suite, and an iPhone smoke test remain pending until a Mac build.
-Before releasing, check Weather launch/attribution, Home customization,
-currency entry/swapping, time comparison, translation camera lifecycle and
-My Trip documents. Check iOS 18 fallback styling as well as iOS 27 appearance.
+Before releasing, check saved Home and tab preferences after upgrading, currency entry and swapping,
+time comparison, and saving translations. Check iOS 18 fallback styling as well as iOS 27 appearance.
+The Deferred directory contains the retired feature sources and tests outside the Xcode targets.
 
 No GitHub push, workflow dispatch, TestFlight upload or screenshot upload was
 performed as part of this local migration.

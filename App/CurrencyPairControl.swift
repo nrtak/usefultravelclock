@@ -3,6 +3,7 @@ import SwiftUI
 /// Shared searchable currency selection for photo prices and item totals.
 struct CurrencyPairControl: View {
     @ObservedObject var store: ConverterStore
+    var onPickerVisibilityChange: (Bool) -> Void = { _ in }
     @State private var selection: Side?
     private enum Side: String, Identifiable {
         case source, target
@@ -12,13 +13,12 @@ struct CurrencyPairControl: View {
         HStack(spacing: 8) {
             currencyButton("From", code: store.source, side: .source)
             Button {
-                let source = store.source
-                store.source = store.target
-                store.target = source
+                store.swap()
             } label: { Image(systemName: "arrow.left.arrow.right").frame(width: 44, height: 44) }
                 .accessibilityLabel("Swap currencies")
             currencyButton("To", code: store.target, side: .target)
         }
+        .onChange(of: selection) { _, side in onPickerVisibilityChange(side != nil) }
         .sheet(item: $selection) { side in
             CurrencyPicker(store: store, title: side == .source ? "Convert from" : "Convert to") { code in
                 if side == .source { store.source = code } else { store.target = code }

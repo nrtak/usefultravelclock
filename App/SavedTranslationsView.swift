@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct SavedTranslationsView: View {
-    @EnvironmentObject private var trip: TripStore
+    @EnvironmentObject private var trip: TranslationStore
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var deleting: TranslationRecord?

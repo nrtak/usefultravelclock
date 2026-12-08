@@ -75,6 +75,11 @@ enum TimeEngine {
         return parts.joined(separator: " ") + (minutes > 0 ? " ahead" : " behind")
     }
 
+    static func differenceFromHome(_ minutes: Int) -> String {
+        guard minutes != 0 else { return "Same time as Home" }
+        return formatDifference(minutes) + (minutes > 0 ? " of Home" : " Home")
+    }
+
     static func formatDifferenceCompact(_ minutes: Int) -> String {
         guard minutes != 0 else { return "Home" }
         let absolute = abs(minutes)

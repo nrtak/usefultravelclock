@@ -16,11 +16,10 @@ struct ItemConversionView: View {
     @State private var confirmClear = false
     @State private var page = 0
     @State private var selectedID: UUID?
-    @State private var picker: CurrencySide?
     private let pageSize = 3
-    private enum CurrencySide: String, Identifiable {
-        case source, target
-        var id: String { rawValue }
+    private var visibleSelection: UUID? {
+        let visible = items.dropFirst(page * pageSize).prefix(pageSize)
+        return visible.first(where: { $0.id == selectedID })?.id ?? visible.first?.id
     }
     private var total: Decimal? {
         ItemAmounts.total(items.map(\.text), subtracting: Set(items.indices.filter { items[$0].subtract }))
@@ -54,12 +53,6 @@ struct ItemConversionView: View {
             }
             Button("Cancel", role: .cancel) {}
         }
-        .sheet(item: $picker) { side in
-            CurrencyPicker(store: store, title: "Search currency") { code in
-                if side == .source { store.source = code } else { store.target = code }
-                picker = nil
-            }
-        }
         .onAppear { selectedID = items.first?.id }
     }
 
@@ -84,7 +77,7 @@ struct ItemConversionView: View {
                         Text(pair.element.text.isEmpty ? "0" : Amount.groupedInput(pair.element.text))
                             .monospacedDigit().frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing).padding(.horizontal, 10)
                             .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
-                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(selectedID == pair.element.id ? Color.blue : .clear))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(visibleSelection == pair.element.id ? Color.blue : .clear))
                     }.buttonStyle(.plain).accessibilityLabel("Edit item \(pair.offset + 1), \(pair.element.text)")
                     Button { remove(pair.element.id) } label: { Image(systemName: "trash").frame(width: 44, height: 44) }
                         .accessibilityLabel("Remove item \(pair.offset + 1)")
@@ -135,7 +128,7 @@ struct ItemConversionView: View {
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.blue.opacity(0.25)))
     }
     private func enter(_ key: String) {
-        guard let index = items.firstIndex(where: { $0.id == selectedID }) else { return }
+        guard let id = visibleSelection, let index = items.firstIndex(where: { $0.id == id }) else { return }
         if key == "⌫" { if !items[index].text.isEmpty { items[index].text.removeLast() }; return }
         let separator = Locale.current.decimalSeparator ?? "."
         if key == separator && items[index].text.contains(separator) { return }
