@@ -3,6 +3,10 @@ import UIKit
 import ImageIO
 
 enum ConversionPhoto {
+    static func preparedJPEG(from data: Data) async -> Data? {
+        await Task.detached(priority: .userInitiated) { jpeg(from: data) }.value
+    }
+
     static func jpeg(from data: Data) -> Data? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [

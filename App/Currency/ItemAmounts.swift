@@ -10,12 +10,18 @@ enum ItemAmounts {
         return total
     }
 
+    static func converterInput(_ total: Decimal, locale: Locale = .current) -> String? {
+        guard total >= 0 else { return nil }
+        let input = editable(total, locale: locale)
+        return Amount.parse(input, locale: locale) == total ? input : nil
+    }
+
     static func editable(_ value: Decimal, locale: Locale = .current) -> String {
         let formatter = NumberFormatter()
         formatter.locale = locale
         formatter.numberStyle = .decimal
         formatter.usesGroupingSeparator = false
-        formatter.maximumFractionDigits = 16
+        formatter.maximumFractionDigits = 18
         return formatter.string(from: NSDecimalNumber(decimal: value)) ?? "0"
     }
 }

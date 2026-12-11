@@ -26,6 +26,14 @@ final class ItemAmountsTests: XCTestCase {
         XCTAssertNil(ItemAmounts.total(["120", "-5"], locale: us))
         XCTAssertEqual(ItemAmounts.total(["120", "", "  "], locale: us), 120)
     }
+    func testUseTotalAcceptsZeroAndRejectsAnOutOfRangeSum() {
+        XCTAssertEqual(ItemAmounts.converterInput(0, locale: us), "0")
+        XCTAssertNil(ItemAmounts.converterInput(-1, locale: us))
+        let sum = ItemAmounts.total(["999999999999999999", "1"], locale: us)
+        XCTAssertNotNil(sum)
+        XCTAssertNil(sum.flatMap { ItemAmounts.converterInput($0, locale: us) })
+    }
+
     func testLocaleAndEditableRoundTrip() {
         let locale = Locale(identifier: "de_DE")
         let total = ItemAmounts.total(["1,50", "2,25"], locale: locale)!

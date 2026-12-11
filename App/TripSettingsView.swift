@@ -7,19 +7,22 @@ struct TripSettingsView: View {
     @AppStorage("trip-home-color") private var home = "EAF4ED"
     @AppStorage("trip-destination-color") private var destination = "EAF1FC"
     @AppStorage("trip-currency-color") private var currency = "F3F3F3"
+    @State private var showingHomeLayout = false
+    @AppStorage("trip-clock-home-sections") private var homeSections = HomeSection.defaults
     var body: some View {
         NavigationStack {
             List {
                 Section("Privacy") {
                     Toggle("Lock app", isOn: Binding(get: { appLock.enabled }, set: { value in Task { await appLock.setEnabled(value) } }))
                         .disabled(appLock.authenticating)
-                    Text("Unlock with Face ID, Touch ID or your iPhone passcode (PIN). Uses the security already set up on your iPhone. Locks when you leave the app; widgets are not protected.").font(.subheadline).foregroundStyle(.secondary)
+                    Text("Lock Timi Clock when it goes into the background. Unlock with Face ID, Touch ID or your passcode. Widgets remain visible.").font(.subheadline).foregroundStyle(.secondary)
                     if !appLock.error.isEmpty { Text(appLock.error).font(.subheadline).foregroundStyle(.secondary) }
                 }
                 Section("Appearance") {
                     Picker("Theme", selection: $clock.theme) { ForEach(ThemeMode.allCases) { Text($0.rawValue.capitalized).tag($0) } }
                     Text("Box theme").font(.subheadline).foregroundStyle(.secondary)
                     ForEach(BoxTheme.allCases) { theme in
+                        let selected = home == theme.colors[0] && destination == theme.colors[1] && currency == theme.colors[2]
                         Button {
                             home = theme.colors[0]; destination = theme.colors[1]; currency = theme.colors[2]
                         } label: {
@@ -30,12 +33,15 @@ struct TripSettingsView: View {
                                     RoundedRectangle(cornerRadius: 5).fill(Color(hex: hex)).frame(width: 32, height: 24)
                                         .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.secondary.opacity(0.4)))
                                 }
-                                Image(systemName: home == theme.colors[0] && destination == theme.colors[1] && currency == theme.colors[2] ? "checkmark.circle.fill" : "circle").frame(width: 22)
+                                Image(systemName: selected ? "checkmark.circle.fill" : "circle").frame(width: 22)
                             }
                         }.accessibilityLabel(theme.rawValue + " box theme")
+                            .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
                 Section("Navigation") {
+                    Button { showingHomeLayout = true } label: { Label("Home layout", systemImage: "rectangle.3.group") }
+
                     NavigationLink { DashboardTabSettings() } label: { Label("Bottom tabs", systemImage: "square.grid.2x2") }
                 }
                 Section("Clock settings") {
@@ -62,6 +68,7 @@ struct TripSettingsView: View {
                 }
             }.navigationTitle("Settings")
             .toolbar { ToolbarItem(placement: .confirmationAction) { TripNavigationButton(title: "Done") { dismiss() } }.tripToolbarBackground() }
+            .sheet(isPresented: $showingHomeLayout) { HomeCustomizationView(savedSections: $homeSections) }
             .onAppear {
                 if !BoxTheme.allCases.contains(where: { $0.colors == [home, destination, currency] }) { home = "EAF4ED"; destination = "EAF1FC"; currency = "F3F3F3" }
             }

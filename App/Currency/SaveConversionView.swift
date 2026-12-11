@@ -73,7 +73,7 @@ struct SaveConversionView: View {
                 defer { if photoLoadID == revision { loadingPhoto = false } }
                 do {
                     guard let data = try await selectedPhoto.loadTransferable(type: Data.self) else { throw CocoaError(.fileReadCorruptFile) }
-                    let encoded = await Task.detached(priority: .userInitiated) { ConversionPhoto.jpeg(from: data) }.value
+                    let encoded = await ConversionPhoto.preparedJPEG(from: data)
                     guard !Task.isCancelled, photoLoadID == revision, !didSave else { return }
                     guard let encoded else { throw CocoaError(.fileReadCorruptFile) }
                     photo = encoded

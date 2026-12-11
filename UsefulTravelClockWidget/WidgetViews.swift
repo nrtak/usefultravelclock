@@ -17,9 +17,6 @@ struct SmallWidgetView: View {
                 }.frame(maxHeight: .infinity)
             } else if let city = entry.cities(upTo: 1).first {
                 let t = TimeEngine.zonedTime(entry.date, timeZoneID: city.timeZoneID)
-                let difference = TimeEngine.timeDifferenceMinutes(entry.date, timeZoneID: city.timeZoneID, homeTimeZoneID: entry.homeZone)
-                let phase = TimeEngine.dayPhase(t.hourFloat)
-                let accent = Design.phase(phase, scheme: .light)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(city.name)
@@ -32,16 +29,18 @@ struct SmallWidgetView: View {
                     Text(widgetCountry(city)).font(.system(size: 11, weight: .medium))
                         .foregroundStyle(Design.widgetLabel).lineLimit(1).minimumScaleFactor(0.8)
                     Spacer(minLength: 0)
-                    WidgetAnalogClock(hourFloat: t.hourFloat, accent: Design.phase(.night, scheme: .light))
-                        .frame(width: 56, height: 56)
-                        .frame(maxWidth: .infinity, alignment: .center)
+                    if widgetShowsAnalog {
+                        WidgetAnalogClock(hourFloat: t.hourFloat, accent: Design.widgetLabel)
+                            .frame(width: 56, height: 56)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                    }
                     Spacer(minLength: 0)
                     (Text(widgetTime(t)).font(.system(size: 28, weight: .bold).monospacedDigit())
                         + Text(widgetPeriod(t)).font(.system(size: 12, weight: .semibold)))
                         .foregroundStyle(Design.widgetLabel)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
-                    Text("\(TimeEngine.compactDate(entry.date, timeZoneID: city.timeZoneID)) · \(TimeEngine.formatDifferenceCompact(difference))")
+                    widgetCaption(entry, city: city)
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(Design.widgetLabel)
                         .lineLimit(1)
@@ -85,9 +84,6 @@ struct MediumWidgetView: View {
 
     private func gridCell(city: City) -> some View {
         let t = TimeEngine.zonedTime(entry.date, timeZoneID: city.timeZoneID)
-        let difference = TimeEngine.timeDifferenceMinutes(entry.date, timeZoneID: city.timeZoneID, homeTimeZoneID: entry.homeZone)
-        let phase = TimeEngine.dayPhase(t.hourFloat)
-        let accent = Design.phase(phase, scheme: .light)
         let count = entry.cityIDs.count
         let roomy = count <= 3
         let timeSize: CGFloat = count == 2 ? 28 : count <= 3 ? 23 : count == 4 ? 21 : 20
@@ -103,14 +99,14 @@ struct MediumWidgetView: View {
             Text(widgetCountry(city))
                 .font(.system(size: roomy ? 12 : 9, weight: .medium))
                 .foregroundStyle(Design.widgetLabel).lineLimit(1).minimumScaleFactor(0.8)
-            if roomy {
+            if roomy && widgetShowsAnalog {
                 WidgetAnalogClock(hourFloat: t.hourFloat, accent: Design.widgetLabel)
                     .frame(width: 38, height: 38)
             }
             HStack(spacing: 4) {
-                if !roomy {
-                WidgetAnalogClock(hourFloat: t.hourFloat, accent: Design.widgetLabel)
-                    .frame(width: roomy ? 30 : 20, height: roomy ? 30 : 20)
+                if !roomy && widgetShowsAnalog {
+                    WidgetAnalogClock(hourFloat: t.hourFloat, accent: Design.widgetLabel)
+                        .frame(width: 20, height: 20)
                 }
                 (Text(widgetTime(t)).font(.system(size: timeSize, weight: .bold).monospacedDigit())
                     + Text(widgetPeriod(t)).font(.system(size: count <= 4 ? 11 : 9, weight: .semibold)))
@@ -118,7 +114,7 @@ struct MediumWidgetView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
             }
-            Text("\(TimeEngine.compactDate(entry.date, timeZoneID: city.timeZoneID)) · \(TimeEngine.formatDifferenceCompact(difference))")
+            widgetCaption(entry, city: city)
                 .font(.system(size: count == 2 ? 12 : 10, weight: .medium))
                 .foregroundStyle(Design.widgetLabel)
                 .lineLimit(1)
@@ -134,17 +130,18 @@ private struct SmallTwoCityCell: View {
     let entry: UsefulTravelClockEntry
     var body: some View {
         let t = TimeEngine.zonedTime(entry.date, timeZoneID: city.timeZoneID)
-        let difference = TimeEngine.timeDifferenceMinutes(entry.date, timeZoneID: city.timeZoneID, homeTimeZoneID: entry.homeZone)
         VStack(alignment: .leading, spacing: 1) {
             Text("\(city.name), \(widgetCountry(city))").font(.system(size: 13, weight: .semibold))
                 .lineLimit(1).minimumScaleFactor(0.5).allowsTightening(true)
             HStack(spacing: 4) {
-                WidgetAnalogClock(hourFloat: t.hourFloat, accent: Design.widgetLabel).frame(width: 26, height: 26)
+                if widgetShowsAnalog {
+                    WidgetAnalogClock(hourFloat: t.hourFloat, accent: Design.widgetLabel).frame(width: 26, height: 26)
+                }
                 (Text(widgetTime(t)).font(.system(size: 24, weight: .bold).monospacedDigit())
                  + Text(widgetPeriod(t)).font(.system(size: 10, weight: .semibold)))
                     .lineLimit(1).minimumScaleFactor(0.85)
             }
-            Text("\(TimeEngine.compactDate(entry.date, timeZoneID: city.timeZoneID)) · \(TimeEngine.formatDifferenceCompact(difference))")
+            widgetCaption(entry, city: city)
                 .font(.system(size: 10, weight: .medium)).lineLimit(1).minimumScaleFactor(0.85)
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .foregroundStyle(Design.widgetLabel)
@@ -186,6 +183,20 @@ private struct WidgetPhaseBackground: View {
             }
         }
     }
+}
+
+private var widgetShowsAnalog: Bool {
+    UserDefaults.usefultravelclockShared.object(forKey: "showAnalog") as? Bool ?? true
+}
+
+@ViewBuilder
+private func widgetCaption(_ entry: UsefulTravelClockEntry, city: City) -> some View {
+    let prefs = UserDefaults.usefultravelclockShared
+    let caption = TimeEngine.clockCaption(entry.date, timeZoneID: city.timeZoneID, homeTimeZoneID: entry.homeZone,
+                                          showDate: prefs.object(forKey: "showDate") as? Bool ?? true,
+                                          showWeekday: prefs.object(forKey: "showWeekday") as? Bool ?? true,
+                                          showDifference: prefs.object(forKey: "showDifference") as? Bool ?? true)
+    if !caption.isEmpty { Text(caption) }
 }
 
 private func widgetTime(_ time: ZonedTime) -> String {
@@ -236,22 +247,21 @@ struct LockScreenWidgetView: View {
         Group {
             if let city {
                 let t = TimeEngine.zonedTime(entry.date, timeZoneID: city.timeZoneID)
-                let difference = TimeEngine.timeDifferenceMinutes(entry.date, timeZoneID: city.timeZoneID, homeTimeZoneID: entry.homeZone)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(city.shortLabel)
                         .font(.system(size: 12, weight: .bold))
                         .lineLimit(1)
                     HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        Text(t.hm).font(.system(size: 18, weight: .bold, design: .rounded).monospacedDigit())
-                        Text(t.period).font(.system(size: 11, weight: .semibold))
+                        Text(widgetTime(t)).font(.system(size: 18, weight: .bold, design: .rounded).monospacedDigit())
+                        Text(widgetPeriod(t)).font(.system(size: 11, weight: .semibold))
                     }
-                    Text("\(TimeEngine.compactDate(entry.date, timeZoneID: city.timeZoneID)) · \(TimeEngine.formatDifferenceCompact(difference))")
+                    widgetCaption(entry, city: city)
                         .font(.system(size: 10))
                         .opacity(0.85)
                         .lineLimit(1)
                 }
             } else {
-                Text("Touch and hold, then Edit Widget to choose cities").font(.caption2)
+                Text("Add a city in Timi Clock").font(.caption2)
             }
         }
     }
@@ -260,9 +270,9 @@ struct LockScreenWidgetView: View {
         Group {
             if let city {
                 let t = TimeEngine.zonedTime(entry.date, timeZoneID: city.timeZoneID)
-                Text("\(city.shortLabel) \(t.hm) \(t.period)")
+                Text("\(city.shortLabel) \(widgetTime(t))\(widgetPeriod(t))")
             } else {
-                Text("Touch and hold, then Edit Widget to choose cities")
+                Text("Add a city in Timi Clock")
             }
         }
     }

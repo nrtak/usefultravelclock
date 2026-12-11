@@ -12,7 +12,15 @@ struct SavedTranslationsView: View {
                     Section { Button("Undo last translation deletion", systemImage: "arrow.uturn.backward") { _ = trip.undoTranslationDeletion() } }
                 }
                 let matches = trip.translations.filter { $0.matches(query) }
-                if matches.isEmpty {
+                if let error = trip.loadError {
+                    ContentUnavailableView {
+                        Label("Saved translations unavailable", systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text(error)
+                    } actions: {
+                        Button("Retry") { trip.retryLoading() }
+                    }
+                } else if matches.isEmpty {
                     ContentUnavailableView(trip.translations.isEmpty ? "Keep useful phrases" : "No matching translations", systemImage: "character.bubble", description: Text(trip.translations.isEmpty ? "Translate text or a photo, then tap Save to keep it on this iPhone." : "Search a title, translation or note."))
                 }
                 ForEach(matches) { record in

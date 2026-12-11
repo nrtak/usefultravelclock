@@ -9,137 +9,145 @@ struct ItemPrice: Identifiable {
 struct ItemConversionView: View {
     @ObservedObject var store: ConverterStore
     @Environment(\.dismiss) private var dismiss
-    private var items: [ItemPrice] {
-        get { store.multiplePriceItems }
-        nonmutating set { store.multiplePriceItems = newValue }
-    }
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @FocusState private var focusedPrice: UUID?
     @State private var confirmClear = false
-    @State private var page = 0
-    @State private var selectedID: UUID?
-    private let pageSize = 3
-    private var visibleSelection: UUID? {
-        let visible = items.dropFirst(page * pageSize).prefix(pageSize)
-        return visible.first(where: { $0.id == selectedID })?.id ?? visible.first?.id
-    }
+    @State private var newPriceToFocus: UUID?
+
+    private var items: [ItemPrice] { store.multiplePriceItems }
+    private var hasEntry: Bool { items.contains { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
     private var total: Decimal? {
         ItemAmounts.total(items.map(\.text), subtracting: Set(items.indices.filter { items[$0].subtract }))
     }
-    private var pages: Int { max(1, (items.count + pageSize - 1) / pageSize) }
-    private var converted: Decimal? {
-        guard let total else { return nil }
+    private func converted(_ total: Decimal) -> Decimal? {
         if store.source == store.target { return total }
-        guard let multiplier = store.snapshot?.multiplier(from: store.source, to: store.target) else { return nil }
-        return total * multiplier
+        return store.snapshot?.multiplier(from: store.source, to: store.target).map { total * $0 }
     }
 
     var body: some View {
-        ViewThatFits(in: .vertical) {
-            content
-            ScrollView { content }
+        ScrollViewReader { proxy in
+            List {
+                Section {
+                    CurrencyPairControl(store: store) { showing in
+                        if showing { focusedPrice = nil }
+                    }
+                }
+                Section {
+                    ForEach($store.multiplePriceItems) { $item in
+                        priceRow($item).id(item.id)
+                            .onAppear {
+                                if newPriceToFocus == item.id {
+                                    focusedPrice = item.id
+                                    newPriceToFocus = nil
+                                }
+                            }
+                    }
+                    .onDelete { offsets in
+                        if let focusedPrice, offsets.contains(where: { items[$0].id == focusedPrice }) {
+                            self.focusedPrice = nil
+                        }
+                        store.multiplePriceItems.remove(atOffsets: offsets)
+                        if items.isEmpty { store.multiplePriceItems = [ItemPrice()] }
+                    }
+                    Button("Add price", systemImage: "plus") {
+                        let price = ItemPrice()
+                        newPriceToFocus = price.id
+                        store.multiplePriceItems.append(price)
+                    }.frame(minHeight: 44)
+                } header: { Text("Prices · " + store.source) }
+                Section {
+                    summary
+                }
+            }
+            .listStyle(.insetGrouped)
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: newPriceToFocus) { _, id in
+                if let id { proxy.scrollTo(id, anchor: .center) }
+            }
         }
-        .padding(.horizontal, 16)
         .navigationTitle("Add multiple prices")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { TripActionButton("Cancel", primary: false) { dismiss() } }.tripToolbarBackground()
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Clear all") { confirmClear = true }.tripToolbarButtonStyle()
-                    .disabled(items.count == 1 && items[0].text.isEmpty && !items[0].subtract)
-            }.tripToolbarBackground()
-        }
-        .confirmationDialog("Clear all entered prices?", isPresented: $confirmClear, titleVisibility: .visible) {
-            Button("Clear all", role: .destructive) {
-                items = [ItemPrice()]; page = 0; selectedID = items.first?.id
+            ToolbarItem(placement: .cancellationAction) {
+                if focusedPrice != nil {
+                    Button("Done") { focusedPrice = nil }.accessibilityHint("Hides the keyboard")
+                } else {
+                    Button("Close") { dismiss() }
+                }
             }
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Button("Clear all prices", systemImage: "trash", role: .destructive) {
+                        focusedPrice = nil
+                        confirmClear = true
+                    }
+                } label: { Image(systemName: "ellipsis.circle") }
+                .accessibilityLabel("Price options")
+                .disabled(items.count == 1 && items[0].text.isEmpty && !items[0].subtract)
+            }
+        }
+        .confirmationDialog("Clear all prices?", isPresented: $confirmClear, titleVisibility: .visible) {
+            Button("Clear all", role: .destructive) { store.multiplePriceItems = [ItemPrice()] }
             Button("Cancel", role: .cancel) {}
         }
-        .onAppear { selectedID = items.first?.id }
     }
 
-    private var content: some View {
-        VStack(spacing: 10) {
-            CurrencyPairControl(store: store)
-            Divider().padding(.vertical, 4)
-            TripRateStatus(store: store).font(.footnote).foregroundStyle(.secondary)
-            ForEach(Array(items.enumerated()).filter { $0.offset / pageSize == page }, id: \.element.id) { pair in
-                HStack {
-                    Text("Item \(pair.offset + 1)").font(.subheadline)
-                    Button {
-                        items[pair.offset].subtract.toggle()
-                        selectedID = pair.element.id
-                    } label: {
-                        Image(systemName: pair.element.subtract ? "minus.circle.fill" : "plus.circle.fill")
-                            .foregroundStyle(pair.element.subtract ? Color.orange : Color.teal)
-                            .font(.title3).frame(width: 44, height: 44)
-                    }.buttonStyle(.plain)
-                        .accessibilityLabel("Item \(pair.offset + 1): \(pair.element.subtract ? "subtract" : "add"). Tap to switch.")
-                    Button { selectedID = pair.element.id } label: {
-                        Text(pair.element.text.isEmpty ? "0" : Amount.groupedInput(pair.element.text))
-                            .monospacedDigit().frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing).padding(.horizontal, 10)
-                            .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
-                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(visibleSelection == pair.element.id ? Color.blue : .clear))
-                    }.buttonStyle(.plain).accessibilityLabel("Edit item \(pair.offset + 1), \(pair.element.text)")
-                    Button { remove(pair.element.id) } label: { Image(systemName: "trash").frame(width: 44, height: 44) }
-                        .accessibilityLabel("Remove item \(pair.offset + 1)")
-                }
+    private func priceRow(_ item: Binding<ItemPrice>) -> some View {
+        let price = item.wrappedValue
+        let invalid = !price.text.isEmpty && Amount.parse(price.text) == nil
+        return VStack(alignment: .leading, spacing: 4) {
+            (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 12))) {
+                Button { item.wrappedValue.subtract.toggle() } label: {
+                    Label(price.subtract ? "Subtract" : "Add", systemImage: price.subtract ? "minus.circle" : "plus.circle")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(price.subtract ? Color.orange : Color.accentColor)
+                        .frame(minHeight: 44)
+                }.buttonStyle(.borderless)
+                    .accessibilityHint(price.subtract ? "Switch to adding this price" : "Switch to subtracting this price")
+                TextField("0", text: Binding(
+                    get: {
+                        let text = item.wrappedValue.text
+                        return focusedPrice == price.id ? text : Amount.groupedInput(text)
+                    },
+                    set: { item.wrappedValue.text = Amount.editableInput($0) }
+                ))
+                .font(.title3.monospacedDigit()).keyboardType(.decimalPad)
+                .focused($focusedPrice, equals: price.id)
+                .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
+                .frame(minHeight: 44)
+                .accessibilityLabel("\(price.subtract ? "Subtraction" : "Price") in \(store.source)")
             }
-            HStack {
-                Button { page -= 1 } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }.disabled(page == 0).accessibilityLabel("Previous items")
-                Text("\(page + 1) / \(pages)").font(.subheadline)
-                Button { page += 1 } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }.disabled(page + 1 == pages).accessibilityLabel("Next items")
-                Spacer()
-                Button("Add item", systemImage: "plus") {
-                    let item = ItemPrice()
-                    items.append(item); selectedID = item.id; page = (items.count - 1) / pageSize
-                }.frame(minHeight: 44)
+            if invalid { Text("Check this amount.").font(.footnote).foregroundStyle(.red) }
+        }
+    }
+
+    private var summary: some View {
+        let sum = hasEntry ? total : nil
+        let result = sum.flatMap(converted)
+        let usable = sum.flatMap { ItemAmounts.converterInput($0) }
+        return VStack(alignment: .leading, spacing: 12) {
+            LabeledContent("Total · " + store.source) {
+                Text(sum.map { Amount.format($0, currency: .named(store.source)) } ?? "—").monospacedDigit()
             }
-            HStack(spacing: 12) {
-                totalColumn("Total · \(store.source)", value: total, code: store.source)
-                totalColumn("Converted · \(store.target)", value: converted, code: store.target)
-            }.padding(.top, 4)
-            Text(total == nil ? "Check the selected amount." : (total! < 0 ? "Subtractions exceed the prices. Adjust an item to use the total." : rateMessage)).font(.footnote).foregroundStyle(.secondary)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 6) {
-                ForEach(["1","2","3","4","5","6","7","8","9",Locale.current.decimalSeparator ?? ".","0","⌫"], id: \.self) { key in
-                    Button { enter(key) } label: { Text(key).font(.title3).frame(maxWidth: .infinity, minHeight: 44) }
-                        .buttonStyle(.bordered).accessibilityLabel(key == "⌫" ? "Delete digit" : key)
-                }
+            Divider()
+            Text("Converted total · " + store.target).font(.subheadline).foregroundStyle(.secondary)
+            Text(result.map { Amount.format($0, currency: .named(store.target)) } ?? "—")
+                .font(.system(.largeTitle, design: .rounded).weight(.semibold)).monospacedDigit()
+            if let sum, sum < 0 {
+                Text("Subtractions exceed the prices.").font(.footnote)
+            } else if sum != nil && usable == nil {
+                Text("This total is too large to use in the converter.").font(.footnote)
+            } else if hasEntry && sum != nil {
+                Text(store.rateDetail).font(.footnote).foregroundStyle(.secondary)
+                TripRateStatus(store: store).font(.footnote).foregroundStyle(.secondary)
             }
-            Button("Use total") {
-                guard let total else { return }
-                store.edit(ItemAmounts.editable(total), side: .source)
+            Button {
+                guard let usable else { return }
+                store.edit(usable, side: .source)
                 dismiss()
-            }.buttonStyle(.borderedProminent).frame(maxWidth: .infinity, minHeight: 44).disabled(total == nil || converted == nil || (total ?? 0) < 0)
-        }.padding(.vertical, 8)
-    }
-
-    private var rateMessage: String {
-        if store.source == store.target { return "Same currency · No conversion needed" }
-        guard converted != nil else { return "Rate unavailable. Refresh rates from the currency screen." }
-        let dates = store.snapshot?.dates(from: store.source, to: store.target) ?? []
-        return "Rates as of " + dates.joined(separator: " / ")
-    }
-    private func totalColumn(_ label: String, value: Decimal?, code: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.subheadline)
-            Text(value.map { Currency.named(code).symbol + " " + Amount.format($0, currency: .named(code)) } ?? "—")
-                .font(.title2.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.9)
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
-            .background(Color.blue.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.blue.opacity(0.25)))
-    }
-    private func enter(_ key: String) {
-        guard let id = visibleSelection, let index = items.firstIndex(where: { $0.id == id }) else { return }
-        if key == "⌫" { if !items[index].text.isEmpty { items[index].text.removeLast() }; return }
-        let separator = Locale.current.decimalSeparator ?? "."
-        if key == separator && items[index].text.contains(separator) { return }
-        guard items[index].text.count < 18 else { return }
-        if key == separator && items[index].text.isEmpty { items[index].text = "0" }
-        items[index].text += key
-    }
-    private func remove(_ id: UUID) {
-        items.removeAll { $0.id == id }
-        if items.isEmpty { items = [ItemPrice()] }
-        page = min(page, pages - 1)
-        if selectedID == id { selectedID = items[min(page * pageSize, items.count - 1)].id }
+            } label: {
+                Text("Use total").frame(maxWidth: .infinity, minHeight: 32)
+            }.tripButtonStyle(primary: true).disabled(usable == nil)
+        }.padding(.vertical, 6)
     }
 }

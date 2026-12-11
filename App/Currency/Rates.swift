@@ -23,8 +23,12 @@ struct RateSnapshot: Codable {
 
     func validated(at now: Date) -> RateSnapshot? {
         var latest = [String: Rate]()
+        var acceptedDates = [String: Bool]()
         for row in rows {
-            guard row.base == "USD", row.rate > 0, let date = Self.validDate(row.date), date <= now else { continue }
+            guard row.base == "USD", row.rate > 0 else { continue }
+            let accepted = acceptedDates[row.date] ?? Self.validDate(row.date).map { $0 <= now } ?? false
+            acceptedDates[row.date] = accepted
+            guard accepted else { continue }
             if let previous = latest[row.quote], previous.date > row.date { continue }
             latest[row.quote] = row
         }
@@ -122,6 +126,16 @@ enum Amount {
         guard parse(text, locale: locale) != nil, let trimmed = localizedInput(text, locale: locale) else { return text }
         let grouping = locale.groupingSeparator ?? ","
         return grouping == locale.decimalSeparator ? trimmed : trimmed.replacingOccurrences(of: grouping, with: "")
+    }
+
+    static func restoredInput(_ text: String, from oldLocale: Locale, to locale: Locale) -> String {
+        guard oldLocale.identifier != locale.identifier else { return text }
+        guard parse(text, locale: oldLocale) != nil else {
+            // An invalid draft must never become a valid amount solely because the region changed.
+            return parse(text, locale: locale) == nil ? text : ""
+        }
+        return editableInput(text, locale: oldLocale)
+            .replacingOccurrences(of: oldLocale.decimalSeparator ?? ".", with: locale.decimalSeparator ?? ".")
     }
 
     // Group the display without changing stored input, decimal precision or the

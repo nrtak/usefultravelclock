@@ -78,10 +78,12 @@ struct TripRateStatus: View {
         if store.cacheWriteFailed {
             Label("Rates updated for this session · could not save for offline use", systemImage: "exclamationmark.triangle")
         }
-        if connection.isOffline {
-            Label(store.snapshot == nil ? "Offline · no saved rates" : (store.usingBundledRates ? "Offline · included rates" : "Offline · saved rates"), systemImage: "wifi.slash")
-        } else if store.updateFailed {
-            Label(store.snapshot == nil ? "Rates unavailable · retry refresh" : (store.usingBundledRates ? "Refresh failed · included rates" : "Refresh failed · saved rates"), systemImage: "exclamationmark.arrow.triangle.2.circlepath")
+        if store.source != store.target {
+            if connection.isOffline {
+                Label(store.snapshot == nil ? "Offline · no saved rates" : (store.usingBundledRates ? "Offline · included rates" : "Offline · saved rates"), systemImage: "wifi.slash")
+            } else if store.updateFailed {
+                Label(store.snapshot == nil ? "Rates unavailable · retry refresh" : (store.usingBundledRates ? "Refresh failed · included rates" : "Refresh failed · saved rates"), systemImage: "exclamationmark.arrow.triangle.2.circlepath")
+            }
         }
     }
 }

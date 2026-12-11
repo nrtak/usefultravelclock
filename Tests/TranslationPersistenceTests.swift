@@ -13,6 +13,19 @@ import XCTest
         XCTAssertFalse(value.saveTranslation(TranslationRecord(text: "New translation", note: "", image: nil)))
         XCTAssertEqual(try Data(contentsOf: file), damaged)
         XCTAssertNotNil(value.error)
+        XCTAssertNotNil(value.loadError)
+        value.retryLoading()
+        XCTAssertNotNil(value.loadError)
+        XCTAssertEqual(try Data(contentsOf: file), damaged)
+
+        let restored = TranslationRecord(text: "Ticket office", note: "Station", image: nil)
+        try JSONEncoder().encode([restored]).write(to: file)
+        value.retryLoading()
+        XCTAssertNil(value.loadError)
+        XCTAssertNil(value.error)
+        XCTAssertEqual(value.translations.map(\.id), [restored.id])
+        XCTAssertTrue(value.saveTranslation(TranslationRecord(text: "Hello", note: "", image: nil)))
+        XCTAssertEqual(TranslationStore(directory: directory).translations.count, 2)
     }
 
     func testRateReadinessDoesNotDependOnAmountField() throws {

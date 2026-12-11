@@ -11,12 +11,12 @@ BLUE='#187CF5'; INK='#192637'
 def font(n,bold=False):
     return ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans'+('-Bold' if bold else '')+'.ttf',n)
 chapters=[
- ('Home',['00-home'], 'Choose Home and Destination. Edit either currency amount.', 'Examples shown · sample exchange rates', (.28,.38)),
+ ('Home',['00-home'], 'Tap a clock to choose a city. Use the slider to compare local times.', 'Home and destination show their own local dates.', (.28,.38)),
  ('Multiple prices',['01-currency','02-multiple'], 'Add each price. Check + or −, then use the total.', 'Example: ¥500 + ¥400 + ¥650 = ¥1,550', (.43,.48)),
  ('Camera and photos',['03-camera','04-prices'], 'Point at marked prices. Review or correct every result.', 'Generated camera scene · check the From currency.', (.50,.64)),
  ('Save a conversion',['05-save','05-save-note'], 'Keep the photo, enter a useful note, then tap Save.', 'Example: Coffee at the station cafe', (.48,.64)),
  ('Open a saved entry',['06-saved','06-saved-detail'], 'Open Saved and select the entry to revisit its photo and note.', 'The original amount and dated estimate stay together.', (.40,.32)),
- ('World Time',['08-world-now','08-world-compare','08-world-now'], 'Move the slider to compare. Return to now restores live clocks.', 'Zero is centered. Every displayed city shifts together.', (.54,.77)),
+ ('Compare times',['08-world-now','08-world-compare','08-world-now'], 'Move the slider to compare. Return to now restores live clocks.', 'Zero is centered. Every displayed city shifts together.', (.54,.77)),
  ('Translate',['09-translate','09-translate-result'], 'Choose languages, enter text or a photo, then Translate.', 'Review the result, add a note, and tap Save.', (.46,.52)),
  ('Reorder cities and tabs',['13-reorder'], 'Hold an extra city or a bottom tab. Drag it, then tap Done.', 'Home and Destination remain the two main clock cards.', (.50,.94)),
  ('Settings',['15-settings','15-settings-help'], 'Choose appearance and clock options. Enable Lock app if wanted.', 'Help, rates, privacy, credits, and version are below.', (.52,.43)),

@@ -12,6 +12,19 @@ final class DashboardClockTests: XCTestCase {
         XCTAssertEqual(TimeEngine.formatCityOffset(-45), "-45 min")
     }
 
+    func testWidgetCaptionsRespectHiddenComponentsAndLocalDate() {
+        let instant = Date(timeIntervalSince1970: 0)
+        func caption(_ date: Bool, _ weekday: Bool, _ offset: Bool, zone: String = "UTC") -> String {
+            TimeEngine.clockCaption(instant, timeZoneID: zone, homeTimeZoneID: "UTC",
+                                    showDate: date, showWeekday: weekday, showDifference: offset)
+        }
+        XCTAssertEqual(caption(false, false, false), "")
+        XCTAssertEqual(caption(false, false, true), "0 hr")
+        XCTAssertEqual(caption(false, true, false), "Thu")
+        XCTAssertEqual(caption(true, false, false, zone: "America/Los_Angeles"), "Dec 31")
+        XCTAssertEqual(caption(true, true, true, zone: "Asia/Kolkata"), "Thu, Jan 1 · +5 hr 30 min")
+    }
+
     func testSpokenOffsetsAreRelativeToHome() {
         XCTAssertEqual(TimeEngine.differenceFromHome(60), "1 hour ahead of Home")
         XCTAssertEqual(TimeEngine.differenceFromHome(-210), "3 hours 30 minutes behind Home")

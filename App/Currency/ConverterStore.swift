@@ -8,7 +8,9 @@ final class ConverterStore: ObservableObject {
     @Published var source: String { didSet { preferences.set(source, forKey: "source") } }
     @Published var target: String { didSet { preferences.set(target, forKey: "target") } }
     @Published var favorites: [String] { didSet { preferences.set(favorites, forKey: "favorites") } }
-    @Published var amount: String { didSet { preferences.set(amount, forKey: "amount") } }
+    @Published var amount: String {
+        didSet { persistAmount() }
+    }
     @Published private(set) var inputSide: AmountSide { didSet { preferences.set(inputSide.rawValue, forKey: "inputSide") } }
     @Published private(set) var snapshot: RateSnapshot?
     @Published private(set) var usingBundledRates = false
@@ -33,7 +35,9 @@ final class ConverterStore: ObservableObject {
         let savedTarget = preferences.string(forKey: "target") ?? "EUR"
         source = codes.contains(savedSource) ? savedSource : "USD"
         target = codes.contains(savedTarget) ? savedTarget : "EUR"
-        amount = preferences.string(forKey: "amount") ?? "100"
+        let rawAmount = preferences.string(forKey: "amount") ?? "100"
+        let oldLocale = preferences.string(forKey: "amountLocale").map { Locale(identifier: $0) } ?? .current
+        amount = Amount.restoredInput(rawAmount, from: oldLocale, to: .current)
         inputSide = AmountSide(rawValue: preferences.string(forKey: "inputSide") ?? "source") ?? .source
         var seen = Set<String>()
         favorites = (preferences.stringArray(forKey: "favorites") ?? ["EUR", "JPY", "GBP", "CAD"])
@@ -47,6 +51,12 @@ final class ConverterStore: ObservableObject {
             snapshot = RateSnapshot(fetchedAt: Date(timeIntervalSince1970: 1791238680), rows: rows)
             usingBundledRates = true
         }
+        persistAmount()
+    }
+
+    private func persistAmount() {
+        preferences.set(amount, forKey: "amount")
+        preferences.set(Locale.current.identifier, forKey: "amountLocale")
     }
 
     var result: String {
@@ -82,17 +92,6 @@ final class ConverterStore: ObservableObject {
     var detail: String {
         guard Amount.parse(amount) != nil else { return "Enter an amount." }
         return rateDetail
-    }
-
-    var homeDetail: String {
-        guard Amount.parse(amount) != nil else {
-            return amount.isEmpty ? "Enter an amount in either currency." : "Check the amount you entered."
-        }
-        if source == target { return "Same currency" }
-        guard snapshot?.multiplier(from: source, to: target) != nil else {
-            return isLoading ? rateDetail : "Open Full converter to refresh rates."
-        }
-        return "Estimate · " + rateDetail
     }
 
     var rateDetail: String {
@@ -137,7 +136,7 @@ final class ConverterStore: ObservableObject {
     }
 
     func refresh(force: Bool = false) async {
-        guard !isLoading else { return }
+        guard !Task.isCancelled, !isLoading else { return }
         if cacheWriteFailed { retrySavingRates() }
         if !force, let snapshot, (0..<(12 * 3600)).contains(Date().timeIntervalSince(snapshot.fetchedAt)), !updateFailed { return }
         if force { lastManualRefresh = nil }
@@ -146,6 +145,7 @@ final class ConverterStore: ObservableObject {
         defer { isLoading = false }
         do {
             let response = try await service.fetch()
+            try Task.checkCancellation()
             guard let fresh = response.validated(at: Date()) else { throw URLError(.cannotParseResponse) }
             var combined = Dictionary((snapshot?.rows ?? []).map { ($0.quote, $0) }, uniquingKeysWith: { a, b in a.date >= b.date ? a : b })
             for row in fresh.rows {
@@ -158,7 +158,13 @@ final class ConverterStore: ObservableObject {
             updateFailed = false
             if force { lastManualRefresh = Date() }
             persist(next)
-        } catch { updateFailed = true }
+        } catch is CancellationError {
+            return
+        } catch let error as URLError where error.code == .cancelled {
+            return
+        } catch {
+            if !Task.isCancelled { updateFailed = true }
+        }
     }
 
     func retrySavingRates() {

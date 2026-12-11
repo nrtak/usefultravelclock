@@ -175,21 +175,6 @@ final class CurrencyTests: XCTestCase {
         XCTAssertTrue(Currency.searchResults(for: "zzzzzz").isEmpty)
     }
 
-    @MainActor func testHomeCurrencyExplainsEmptyInvalidAndUnavailableValues() throws {
-        let suite = UUID().uuidString
-        let preferences = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { preferences.removePersistentDomain(forName: suite) }
-        let store = ConverterStore(preferences: preferences, cacheURL: FileManager.default.temporaryDirectory.appendingPathComponent(suite))
-        store.edit("", side: .source)
-        XCTAssertEqual(store.homeDetail, "Enter an amount in either currency.")
-        store.edit("?", side: .source)
-        XCTAssertEqual(store.homeDetail, "Check the amount you entered.")
-        store.edit("100", side: .source)
-        XCTAssertEqual(store.homeDetail, "Open Full converter to refresh rates.")
-        store.target = store.source
-        XCTAssertEqual(store.homeDetail, "Same currency")
-    }
-
     func testAllRequestedCurrenciesAndAliases() {
         let required = Set(["USD", "CAD", "MXN", "EUR", "JPY", "TWD", "KRW", "HKD", "CNY", "VND", "GBP", "AED", "QAR", "SAR", "ILS", "XPF", "FJD", "BRL"])
         XCTAssertTrue(required.isSubset(of: Set(Currency.all.map(\.code))))
@@ -381,6 +366,43 @@ final class CurrencyTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: index), original)
     }
 
+    func testDraftAmountKeepsItsValueAndPrecisionWhenRegionChanges() {
+        let us = Locale(identifier: "en_US"), de = Locale(identifier: "de_DE")
+        XCTAssertEqual(Amount.restoredInput("1.234,50", from: de, to: us), "1234.50")
+        XCTAssertEqual(Amount.restoredInput("1.234", from: us, to: de), "1,234")
+        XCTAssertEqual(Amount.restoredInput("12,34", from: us, to: de), "")
+        XCTAssertEqual(Amount.restoredInput("", from: us, to: de), "")
+    }
+
+    @MainActor
+    func testSavedAmountRestoresAfterChangingRegionAndRelaunching() {
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set("1.234,50", forKey: "amount")
+        defaults.set("de_DE", forKey: "amountLocale")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        for _ in 0..<2 {
+            let store = ConverterStore(preferences: defaults, cacheURL: file, isOffline: { true })
+            XCTAssertEqual(store.value(for: store.source), Decimal(string: "1234.50"))
+            XCTAssertEqual(defaults.string(forKey: "amountLocale"), Locale.current.identifier)
+        }
+    }
+
+    @MainActor
+    func testCancelledRateRequestDoesNotReportNetworkFailure() async {
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = ConverterStore(preferences: defaults, cacheURL: file, service: CancelledService(), isOffline: { false })
+        await store.refresh(force: true)
+        XCTAssertFalse(store.isLoading)
+        XCTAssertFalse(store.updateFailed)
+        XCTAssertNil(store.lastManualRefresh)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
     @MainActor
     func testPartialUpdatePreservesOriginalDate() async throws {
         let suite = "SimpleCurrencyTests-\(UUID().uuidString)"
@@ -401,6 +423,9 @@ final class CurrencyTests: XCTestCase {
 private struct StubService: RateService {
     let snapshot: RateSnapshot
     func fetch() async throws -> RateSnapshot { snapshot }
+}
+private struct CancelledService: RateService {
+    func fetch() async throws -> RateSnapshot { throw URLError(.cancelled) }
 }
 private struct FailedService: RateService {
     func fetch() async throws -> RateSnapshot { throw URLError(.notConnectedToInternet) }

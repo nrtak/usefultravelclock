@@ -35,20 +35,37 @@ enum TripSaveError {
 @MainActor final class TranslationStore: ObservableObject {
     @Published private(set) var translations: [TranslationRecord] = []
     @Published var error: String?
-    private var translationWritesBlocked = false
+    @Published private(set) var loadError: String?
     private var deletedTranslation: (record: TranslationRecord, index: Int)?
     @Published private(set) var canUndoTranslationDeletion = false
     private let directory: URL
     init(directory: URL? = nil) {
         self.directory = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("TripNotes")
+        loadTranslations()
+    }
+
+    func retryLoading() {
+        if loadError != nil { loadTranslations() }
+    }
+
+    private func loadTranslations() {
+        let file = directory.appendingPathComponent("translations.json")
         do {
-            try FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true)
-            let url = self.directory.appendingPathComponent("translations.json")
-            if FileManager.default.fileExists(atPath: url.path) { translations = try JSONDecoder().decode([TranslationRecord].self, from: Data(contentsOf: url)) }
-        } catch { translationWritesBlocked = true; self.error = "Saved translations could not be loaded. The original file has been preserved: " + TripSaveError.message(error) }
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            do {
+                let data = try Data(contentsOf: file)
+                translations = try JSONDecoder().decode([TranslationRecord].self, from: data)
+            } catch let readError as CocoaError where readError.code == .fileReadNoSuchFile {
+                translations = []
+            }
+            loadError = nil
+            error = nil
+        } catch {
+            loadError = "Your saved translations could not be opened. " + TripSaveError.message(error)
+        }
     }
     func saveTranslation(_ entry: TranslationRecord) -> Bool {
-        guard !translationWritesBlocked else { error = "Existing translations could not be read and have not been replaced. Retry opening the app before saving a translation."; return false }
+        guard loadError == nil else { error = "Open Saved translations and tap Retry before saving."; return false }
         do {
             var next = translations
             if let index = next.firstIndex(where: { $0.id == entry.id }) { next[index] = entry } else { next.insert(entry, at: 0) }
@@ -64,7 +81,7 @@ enum TripSaveError {
     }
     @discardableResult
     func deleteTranslation(_ id: UUID) -> Bool {
-        guard !translationWritesBlocked, let index = translations.firstIndex(where: { $0.id == id }) else { return false }
+        guard loadError == nil, let index = translations.firstIndex(where: { $0.id == id }) else { return false }
         let entry = translations[index]
         var next = translations; next.remove(at: index)
         do {
@@ -75,7 +92,7 @@ enum TripSaveError {
     }
     @discardableResult
     func undoTranslationDeletion() -> Bool {
-        guard !translationWritesBlocked, let deletedTranslation else { return false }
+        guard loadError == nil, let deletedTranslation else { return false }
         var next = translations
         guard !next.contains(where: { $0.id == deletedTranslation.record.id }) else { return false }
         next.insert(deletedTranslation.record, at: min(deletedTranslation.index, next.count))

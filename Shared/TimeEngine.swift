@@ -100,6 +100,14 @@ enum TimeEngine {
         return (minutes > 0 ? "+" : "-") + duration
     }
 
+    static func clockCaption(_ date: Date, timeZoneID: String, homeTimeZoneID: String,
+                             showDate: Bool, showWeekday: Bool, showDifference: Bool) -> String {
+        let day = compactDate(date, timeZoneID: timeZoneID, date: showDate, weekday: showWeekday)
+        guard showDifference else { return day }
+        let offset = formatCityOffset(timeDifferenceMinutes(date, timeZoneID: timeZoneID, homeTimeZoneID: homeTimeZoneID))
+        return day.isEmpty ? offset : day + " · " + offset
+    }
+
     static func dayPhase(_ hourFloat: Double) -> DayPhase {
         switch hourFloat {
         case 7..<12: return .day

@@ -21,6 +21,7 @@ final class TripAppLock: ObservableObject {
             enabled = true
         } else {
             enabled = false
+            error = ""
         }
         defaults.set(enabled, forKey: "trip-app-lock")
     }
@@ -33,16 +34,18 @@ final class TripAppLock: ObservableObject {
         defer { if generation == request { authenticating = false; context = nil } }
         var failure: NSError?
         guard auth.canEvaluatePolicy(.deviceOwnerAuthentication, error: &failure) else {
-            error = "Set up Face ID, Touch ID or a device passcode in iPhone Settings."
+            error = "Set up Face ID, Touch ID or a device passcode in Settings on this device."
             return false
         }
         do {
-            let accepted = try await auth.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Unlock Timi Clock")
+            let accepted = try await auth.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: enabled ? "Unlock Timi Clock" : "Turn on app lock for Timi Clock")
             guard generation == request else { return false }
             unlocked = accepted
             return accepted
         } catch {
-            if generation == request { self.error = "Timi Clock is locked. Tap Unlock to try again." }
+            if generation == request {
+                self.error = enabled ? "Timi Clock is locked. Tap Unlock to try again." : "App lock is off. Turn it on again to retry."
+            }
             return false
         }
     }

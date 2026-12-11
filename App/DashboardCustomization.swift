@@ -3,14 +3,14 @@ import UIKit
 
 enum DashboardTab: Int, CaseIterable, Identifiable {
     // Keep surviving tab IDs stable across upgrades.
-    case home = 0, currency = 5, time = 3, translate = 4
+    case home = 0, currency = 5, translate = 4
     var id: Int { rawValue }
-    static let defaults = "0,5,3,4"
+    static let defaults = "0,5,4"
     var title: String {
-        switch self { case .home: return "Home"; case .currency: return "Currency"; case .time: return "Time"; case .translate: return "Translate" }
+        switch self { case .home: return "Home"; case .currency: return "Currency"; case .translate: return "Translate" }
     }
     var symbol: String {
-        switch self { case .home: return "house"; case .currency: return "banknote"; case .time: return "clock"; case .translate: return "character.bubble" }
+        switch self { case .home: return "house"; case .currency: return "banknote"; case .translate: return "character.bubble" }
     }
     static func migratingLegacy(_ saved: String) -> String {
         var seen = Set<Int>()
@@ -21,7 +21,7 @@ enum DashboardTab: Int, CaseIterable, Identifiable {
             switch id {
             case 0: return [.home]
             case 1 where old.contains(2): return []
-            default: return [.time, .translate]
+            default: return old.contains(0) ? [.translate] : [.home, .translate]
             }
         }
         if old == [0] { return defaults }
@@ -37,7 +37,12 @@ enum DashboardTab: Int, CaseIterable, Identifiable {
     }
     static func decode(_ saved: String) -> [Self] {
         var seen = Set<Self>()
-        let items = saved.split(separator: ",").compactMap { Int($0).flatMap(Self.init(rawValue:)) }
+        let ids = saved.split(separator: ",").compactMap { Int($0) }
+        let hadHome = ids.contains(Self.home.rawValue)
+        let items = ids.compactMap { id -> Self? in
+            if id == 3 { return hadHome ? nil : .home }
+            return Self(rawValue: id)
+        }
             .filter { seen.insert($0).inserted }
         return items.isEmpty ? allCases : items
     }
@@ -160,7 +165,7 @@ struct DashboardTabEditor: View {
 }
 
 struct DashboardTabSettings: View {
-    @AppStorage("trip-tab-order-v3") private var savedTabs = DashboardTab.defaults
+    @AppStorage("trip-tab-order-v4") private var savedTabs = DashboardTab.defaults
     @AppStorage("trip-navigation-tab-v2") private var selection = 0
     private var tabs: [DashboardTab] { DashboardTab.decode(savedTabs) }
     var body: some View {

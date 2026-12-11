@@ -10,7 +10,7 @@ final class TutorialCaptureTests: XCTestCase {
         let suite = "TutorialCaptures-\(UUID().uuidString)"
         let preferences = try XCTUnwrap(UserDefaults(suiteName: suite))
         let standard = UserDefaults.standard
-        let keys = ["travel-destination", "trip-navigation-tab-v2", "trip-tab-order", "trip-tab-order-v2", "trip-tab-order-v3", "trip-home-sections", "trip-translation-source", "trip-translation-target"]
+        let keys = ["travel-destination", "trip-navigation-tab-v2", "trip-tab-order", "trip-tab-order-v2", "trip-tab-order-v3", "trip-tab-order-v4", "trip-clock-home-sections", "trip-translation-source", "trip-translation-target"]
         let old = keys.map { standard.object(forKey: $0) }
         let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
         try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
@@ -43,8 +43,8 @@ final class TutorialCaptureTests: XCTestCase {
         clock.homeMode = .manual; clock.homeCityID = la.id
         clock.cityIDs = [la.id, tokyo.id] + ["London", "Melbourne", "Paris"].compactMap { name in clock.allCities.first { $0.name == name }?.id }
         standard.set(tokyo.id, forKey: "travel-destination")
-        standard.set(HomeSection.defaults, forKey: "trip-home-sections")
-        standard.set(DashboardTab.defaults, forKey: "trip-tab-order-v3")
+        standard.set(HomeSection.defaults, forKey: "trip-clock-home-sections")
+        standard.set(DashboardTab.defaults, forKey: "trip-tab-order-v4")
         standard.set("ja", forKey: "trip-translation-source")
         standard.set("en", forKey: "trip-translation-target")
         let translations = TranslationStore(directory: temporary.appendingPathComponent("Trip"))
@@ -54,7 +54,7 @@ final class TutorialCaptureTests: XCTestCase {
             try await capture(name, view: view.environmentObject(clock).environmentObject(translations).environmentObject(lock).environment(\.scenePhase, .active).preferredColorScheme(.light), bottom: bottom)
         }
         func dashboard(tab: Int, shift: Double = 0, reorder: Bool = false) -> TravelDashboard {
-            let selected: DashboardTab = [1: DashboardTab.currency, 2: .time, 4: .translate][tab] ?? .home
+            let selected: DashboardTab = [1: DashboardTab.currency, 2: .home, 4: .translate][tab] ?? .home
             standard.set(selected.rawValue, forKey: "trip-navigation-tab-v2")
             return TravelDashboard(tutorialCurrency: converter, translations: translations, shift: shift, reordering: reorder)
         }
@@ -96,7 +96,7 @@ final class TutorialCaptureTests: XCTestCase {
         clock.homeMode = .automatic
         try await screen("35-time-all-cities", dashboard(tab: 2), bottom: true)
         try await screen("38-home-customize", dashboard(tab: 0).sheet(isPresented: .constant(true)) {
-            HomeCustomizationView(savedSections: Binding(get: { standard.string(forKey: "trip-home-sections") ?? HomeSection.defaults }, set: { standard.set($0, forKey: "trip-home-sections") }), capacity: 2)
+            HomeCustomizationView(savedSections: Binding(get: { standard.string(forKey: "trip-clock-home-sections") ?? HomeSection.defaults }, set: { standard.set($0, forKey: "trip-clock-home-sections") }))
         })
 
 
