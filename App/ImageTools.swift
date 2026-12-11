@@ -246,6 +246,9 @@ struct PriceImageView: View {
 struct TripTranslateView: View {
     var onClose: (() -> Void)? = nil
     var active = true
+    private enum EditorField: Hashable { case input, output, note }
+    @FocusState private var focusedField: EditorField?
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var choosingTranslationPhoto = false
     @State private var loadingTranslationPhoto = false
     @State private var leavingTranslation = false
@@ -298,29 +301,31 @@ struct TripTranslateView: View {
                     HStack {
                         TripSectionLabel(title: "Languages", symbol: "character.bubble", color: .purple)
                         Spacer()
-                        Button { saved = true } label: { Label("Saved", systemImage: "bookmark") }
+                        Button { focusedField = nil; saved = true } label: { Label("Saved", systemImage: "bookmark") }
                     }
-                    HStack {
+                    (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout())) {
                         languageButton("From", selection: $source, side: .source)
                         Button {
+                            focusedField = nil
                             let previous = source; source = target; target = previous
-                        } label: { Image(systemName: "arrow.left.arrow.right").frame(width: 36, height: 44) }
+                        } label: { Image(systemName: typeSize.isAccessibilitySize ? "arrow.up.arrow.down" : "arrow.left.arrow.right").frame(width: 44, height: 44) }
                             .buttonStyle(.plain).accessibilityLabel("Swap languages")
                         languageButton("To", selection: $target, side: .target)
                     }
                     Text(languageStatus).font(.subheadline).foregroundStyle(.secondary)
                     Button("Prepare for offline use", systemImage: "arrow.down.circle") {
+                        focusedField = nil
                         let next = TranslationSession.Configuration(source: Locale.Language(identifier: source), target: Locale.Language(identifier: target))
                         if preparationConfig == next { preparationConfig?.invalidate() } else { preparationConfig = next }
                     }.font(.subheadline).disabled(connection.isOffline || Locale.Language(identifier: source).isEquivalent(to: Locale.Language(identifier: target)))
                 }.tripPanel(accent: .purple)
                 VStack(alignment: .leading, spacing: 10) {
                     TripSectionLabel(title: "Text & camera", symbol: "text.viewfinder", color: .blue)
-                    HStack {
+                    (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout())) {
                         translationModeButton("Text", icon: "text.alignleft", selected: !liveTranslation && image == nil) { photo = nil; liveScanID = UUID(); keepingPhoto = false; liveTranslation = false; image = nil }
                         translationModeButton("Live camera", icon: "camera.viewfinder", selected: liveTranslation) { photo = nil; resetTranslationScan(); liveTranslation = true }
-                        Spacer(minLength: 0)
-                        Button { photo = nil; choosingTranslationPhoto = true } label: {
+                        if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                        Button { focusedField = nil; photo = nil; choosingTranslationPhoto = true } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: "photo")
                                 Text("Photo").font(.subheadline)
@@ -355,7 +360,7 @@ struct TripTranslateView: View {
                             }
                         }).frame(height: 300).clipShape(RoundedRectangle(cornerRadius: 14))
                             .overlay(alignment: .bottom) {
-                                Button { keepingPhoto = true; liveCaptureID = UUID() } label: {
+                                Button { focusedField = nil; keepingPhoto = true; liveCaptureID = UUID() } label: {
                                     Image(systemName: "camera.fill").foregroundStyle(.black).frame(width: 56, height: 56).background(.white, in: Circle())
                                 }.buttonStyle(.plain).padding(8).disabled(keepingPhoto).accessibilityLabel("Capture translation photo")
                             }
@@ -375,8 +380,9 @@ struct TripTranslateView: View {
                         guard input != value else { return }
                         if loadingTranslationPhoto { photo = nil; liveScanID = UUID(); loadingTranslationPhoto = false }
                         config = nil; input = value; output = ""; message = ""
-                    }), axis: .vertical).lineLimit(3...5).textFieldStyle(.roundedBorder).accessibilityLabel("Text to translate")
+                    }), axis: .vertical).focused($focusedField, equals: .input).lineLimit(3...5).textFieldStyle(.roundedBorder).accessibilityLabel("Text to translate")
                     Button {
+                        focusedField = nil
                         output = ""; message = "Translating…"
                         let next = TranslationSession.Configuration(source: Locale.Language(identifier: source), target: Locale.Language(identifier: target))
                         if config == next { config?.invalidate() } else { config = next }
@@ -385,17 +391,27 @@ struct TripTranslateView: View {
                 }.tripPanel(accent: .blue)
                 VStack(alignment: .leading, spacing: 10) {
                     TripSectionLabel(title: "Translation", symbol: "character.bubble.fill", color: .purple)
-                    TextField("Your translation appears here", text: $output, axis: .vertical).lineLimit(3...5).textFieldStyle(.roundedBorder).accessibilityLabel("Translation result, editable")
-                    TextField("Notes (optional)", text: $note, axis: .vertical).lineLimit(1...2).textFieldStyle(.roundedBorder)
+                    TextField("Your translation appears here", text: Binding(get: { output }, set: { edited in
+                        guard edited != output else { return }
+                        config = nil
+                        message = ""
+                        output = edited
+                    }), axis: .vertical).focused($focusedField, equals: .output).lineLimit(3...5).textFieldStyle(.roundedBorder).accessibilityLabel("Translation result, editable")
+                    TextField("Notes (optional)", text: $note, axis: .vertical).focused($focusedField, equals: .note).lineLimit(1...2).textFieldStyle(.roundedBorder)
                 }.tripPanel(accent: .purple)
                 if !message.isEmpty { Text(message).font(.subheadline).accessibilityAddTraits(.updatesFrequently) }
             }.padding(12)
-        }.scrollBounceBehavior(.basedOnSize).background(Color(.systemGroupedBackground)).navigationBarTitleDisplayMode(.inline)
+        }.scrollDismissesKeyboard(.interactively).scrollBounceBehavior(.basedOnSize).background(Color(.systemGroupedBackground)).navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .confirmationAction) {
-            TripActionButton("Save", primary: true) { saveCurrentTranslation() }.disabled(loadingTranslationPhoto || (output.isEmpty && image == nil))
+            TripActionButton("Save", primary: true) { focusedField = nil; saveCurrentTranslation() }.disabled(loadingTranslationPhoto || (output.isEmpty && image == nil))
         }.tripToolbarBackground() }
         .toolbar {
-            if let onClose {
+            if focusedField != nil {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { focusedField = nil }
+                        .accessibilityHint("Hides the keyboard")
+                }
+            } else if let onClose {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { if hasUnsavedTranslation { leavingTranslation = true } else { onClose() } }
                 }
@@ -408,6 +424,15 @@ struct TripTranslateView: View {
             }
             Button("Discard and close", role: .destructive) { onClose?() }
             Button("Keep editing", role: .cancel) { }
+        }
+        .onChange(of: focusedField) { _, field in
+            guard field != nil, liveTranslation else { return }
+            if message == "Reading photo…" || message == "Translating…" { message = "" }
+            livePaused = true
+            keepingPhoto = false
+            liveCaptureID = nil
+            liveScanID = UUID()
+            config = nil
         }
         .onChange(of: input) { _, _ in translationSaveID = UUID() }
         .onChange(of: output) { _, _ in translationSaveID = UUID() }
@@ -435,7 +460,7 @@ struct TripTranslateView: View {
             let next = TranslationSession.Configuration(source: Locale.Language(identifier: source), target: Locale.Language(identifier: target))
             if config == next { config?.invalidate() } else { config = next }
         }
-        .onChange(of: translationCovered) { _, covered in if covered { config = nil } }
+        .onChange(of: translationCovered) { _, covered in if covered { focusedField = nil; config = nil } }
         .onChange(of: source) { _, _ in resetLanguagePair() }
         .onChange(of: target) { _, _ in resetLanguagePair() }
         .task(id: source + "|" + target) { await checkOfflineLanguages() }
@@ -477,7 +502,7 @@ struct TripTranslateView: View {
         .onChange(of: active) { _, active in
             if !active { loadingTranslationPhoto = false; config = nil; preparationConfig = nil; liveCaptureID = nil; liveScanID = UUID(); keepingPhoto = false; livePaused = true }
         }
-        .onDisappear { loadingTranslationPhoto = false; config = nil; preparationConfig = nil; liveCaptureID = nil; liveScanID = UUID(); keepingPhoto = false }
+        .onDisappear { focusedField = nil; loadingTranslationPhoto = false; config = nil; preparationConfig = nil; liveCaptureID = nil; liveScanID = UUID(); keepingPhoto = false }
         .sheet(isPresented: $saved) { SavedTranslationsView() }
     }
     private func translate(using session: TranslationSession) async {
@@ -486,17 +511,17 @@ struct TripTranslateView: View {
             let requestedSource = source, requestedTarget = target
             do {
                 let status = await LanguageAvailability().status(from: Locale.Language(identifier: requestedSource), to: Locale.Language(identifier: requestedTarget))
-                guard !Task.isCancelled, requested == input, requestedSource == source, requestedTarget == target else { return }
+                guard !Task.isCancelled, config != nil, requested == input, requestedSource == source, requestedTarget == target else { return }
                 if connection.isOffline && status != .installed {
                     message = "Offline · these languages are not downloaded. Prepare them while connected. Saved translations are still available."
                     return
                 }
                 let response = try await session.translate(requested)
-                if !Task.isCancelled && requested == input && requestedSource == source && requestedTarget == target {
+                if !Task.isCancelled && config != nil && requested == input && requestedSource == source && requestedTarget == target {
                     output = response.targetText; message = ""; await checkOfflineLanguages()
                 }
             } catch {
-                if !Task.isCancelled && requested == input && requestedSource == source && requestedTarget == target {
+                if !Task.isCancelled && config != nil && requested == input && requestedSource == source && requestedTarget == target {
                     message = error.localizedDescription
                 }
             }
@@ -519,11 +544,15 @@ struct TripTranslateView: View {
             ? "Choose two different languages to translate." : ""
     }
     private func resetTranslationScan() {
+        focusedField = nil
         livePaused = false; liveText = ""; image = nil; input = ""; output = ""; message = ""
         keepingPhoto = false; liveCaptureID = nil; liveScanID = UUID(); config = nil
     }
     private func translationModeButton(_ title: String, icon: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button {
+            focusedField = nil
+            action()
+        } label: {
             Label(title, systemImage: icon)
                 .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.9)
                 .padding(.horizontal, 12).frame(minHeight: 48)
@@ -536,12 +565,12 @@ struct TripTranslateView: View {
             .accessibilityValue(selected ? "Selected" : "Not selected")
     }
     private func languageButton(_ role: String, selection: Binding<String>, side: TranslationLanguageSide) -> some View {
-        Button { languageSide = side } label: {
+        Button { focusedField = nil; languageSide = side } label: {
             VStack(alignment: .leading, spacing: 4) {
                 Text(role).font(.subheadline).foregroundStyle(.secondary)
                 HStack(spacing: 6) {
                     Text(TranslationLanguageLabel.name(selection.wrappedValue))
-                        .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.9)
+                        .font(.subheadline.weight(.semibold)).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Image(systemName: "magnifyingglass").font(.body)
                 }

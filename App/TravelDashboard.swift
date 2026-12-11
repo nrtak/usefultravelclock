@@ -263,14 +263,20 @@ struct TravelDashboard: View {
                 }
                 .accessibilityLabel("Compare city times")
                 .accessibilityValue("\(reference), \(direction)")
-            Text(reference)
+            Text(shift == 0 ? reference : "\(reference) · \(direction)")
                 .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityHidden(true)
         }.tripPanel()
     }
     private var returnToNowButton: some View {
-        Button("Return to now") { shift = 0 }.tripButtonStyle().disabled(shift == 0)
+        Group {
+            if shift == 0 {
+                Label("Live time", systemImage: "clock").font(.subheadline).foregroundStyle(.secondary)
+            } else {
+                Button("Return to now") { shift = 0 }.tripButtonStyle()
+            }
+        }.frame(minHeight: 44)
     }
 
     @ViewBuilder

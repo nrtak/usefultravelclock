@@ -20,7 +20,7 @@ struct CurrencyPairControl: View {
         }
         .onChange(of: selection) { _, side in onPickerVisibilityChange(side != nil) }
         .sheet(item: $selection) { side in
-            CurrencyPicker(store: store, title: side == .source ? "Convert from" : "Convert to") { code in
+            CurrencyPicker(selectedCode: side == .source ? store.source : store.target, title: side == .source ? "Convert from" : "Convert to") { code in
                 if side == .source { store.source = code } else { store.target = code }
                 selection = nil
             }

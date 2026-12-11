@@ -5,7 +5,6 @@ private enum PickerSide: String, Identifiable { case source, target; var id: Str
 
 struct CurrencyConverterView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .title2) private var featureIconSize = 36.0
     @ObservedObject var store: ConverterStore
     @ObservedObject var saved: SavedConversions
     var onBack: (() -> Void)? = nil
@@ -61,7 +60,7 @@ struct CurrencyConverterView: View {
             .navigationTitle("Currency")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if let onBack {
+                if let onBack, !editing {
                     ToolbarItem(placement: .topBarTrailing) {
                         TripNavigationButton(title: "Done") { editingSide = nil; onBack() }
                     }.tripToolbarBackground()
@@ -79,7 +78,7 @@ struct CurrencyConverterView: View {
                 }
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { editingSide = nil } }
             }
-            .sheet(item: $picker) { side in CurrencyPicker(store: store, title: side == .target ? "Search currency" : "Convert from", select: { code in
+            .sheet(item: $picker) { side in CurrencyPicker(selectedCode: side == .source ? store.source : store.target, title: side == .source ? "Convert from" : "Convert to", select: { code in
                 if side == .source { store.source = code } else { store.target = code }; picker = nil
             }) }
             .sheet(isPresented: $showsItems) { NavigationStack { ItemConversionView(store: store) } }
@@ -105,6 +104,7 @@ struct CurrencyConverterView: View {
             }.padding(8).frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background { TripCardBackground(accent: icon == "camera.viewfinder" ? .teal : .blue, cornerRadius: 16) }
         }.buttonStyle(.plain).frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityHint(Text(detail))
     }
     private func amountCard(source: Bool) -> some View {
         let code = source ? store.source : store.target
@@ -143,6 +143,7 @@ struct CurrencyConverterView: View {
                     in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12)
             .stroke(Color.secondary.opacity(0.2), lineWidth: 1))
+        .environment(\.colorScheme, Color.surfaceScheme(on: boxColor))
     }
 
     private var rateDetails: some View {
@@ -265,31 +266,34 @@ private struct ConverterPageLayout: Layout {
 }
 
 struct CurrencyPicker: View {
-    @ObservedObject var store: ConverterStore
+    let selectedCode: String
     let title: String
     let select: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
-    private var results: [Currency] {
-        query.trimmingCharacters(in: .whitespaces).isEmpty ? [] : Currency.all.filter { $0.matches(query) }.sorted { $0.name < $1.name }
-    }
     var body: some View {
+        let results = Currency.searchResults(for: query)
         NavigationStack {
             List {
                 ForEach(results) { currency in
-                    HStack {
-                        Button { select(currency.code) } label: {
+                    Button { select(currency.code) } label: {
+                        HStack {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(currency.code).font(.headline)
-                                Text(currency.name).font(.subheadline).foregroundStyle(.secondary)
-                                Text(currency.countryLabel(matching: query)).font(.headline)
-                            }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
-                        }.buttonStyle(.plain)
-
-                    }
+                                Text(currency.name).font(.headline)
+                                Text("\(currency.code) · \(currency.countryLabel(matching: query))")
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if currency.code == selectedCode {
+                                Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityHidden(true)
+                            }
+                        }.frame(minHeight: 44).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                        .accessibilityAddTraits(currency.code == selectedCode ? .isSelected : [])
                 }
-                if results.isEmpty { Text(query.isEmpty ? "Search for a country, currency, or code." : "No currency found. Try a country name, currency name or three-letter code.").foregroundStyle(.secondary) }
-            }.searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Country, currency or code")
+                if results.isEmpty { ContentUnavailableView.search(text: query) }
+            }.scrollDismissesKeyboard(.interactively)
+                .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Country, currency or code")
                 .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { TripNavigationButton(title: "Done") { dismiss() } }.tripToolbarBackground() }
         }

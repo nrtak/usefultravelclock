@@ -53,6 +53,16 @@ struct Currency: Identifiable, Hashable {
         return terms.allSatisfy { text.range(of: String($0), options: [.caseInsensitive, .diacriticInsensitive]) != nil }
     }
 
+    static func searchResults(for query: String) -> [Currency] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return term.isEmpty ? byName : byName.filter { $0.matches(term) }
+    }
+
+    private static let byName = all.sorted {
+        let order = $0.name.localizedStandardCompare($1.name)
+        return order == .orderedSame ? $0.code < $1.code : order == .orderedAscending
+    }
+
     static func named(_ code: String) -> Currency { all.first { $0.code == code } ?? Currency(code: code, name: Locale(identifier: "en_US").localizedString(forCurrencyCode: code) ?? code, aliases: "") }
     static let countryNames: [String: [String]] = {
         var result = preferredCountryNames

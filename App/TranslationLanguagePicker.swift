@@ -19,6 +19,7 @@ struct TranslationLanguagePicker: View {
     @Binding var selection: String
     let title: String
     @Environment(\.dismiss) private var dismiss
+    @FocusState private var searchFocused: Bool
     @State private var query = ""
     @State private var languages: [String] = []
     @State private var loading = true
@@ -60,9 +61,40 @@ struct TranslationLanguagePicker: View {
                 }
                 if !loading { Text("English (General) has no country specified. Languages are provided by Apple; a download may be needed.").font(.subheadline).foregroundStyle(.secondary) }
             }
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search languages")
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                HStack {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+                    TextField("Search languages", text: $query)
+                        .focused($searchFocused)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.done)
+                        .onSubmit { searchFocused = false }
+                    if !query.isEmpty {
+                        Button { query = "" } label: {
+                            Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
+                        }
+                            .foregroundStyle(.secondary).accessibilityLabel("Clear search")
+                    }
+                }
+                .padding(.horizontal, 12).frame(minHeight: 44)
+                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                .padding(.horizontal).padding(.vertical, 4)
+                .background(Color(.systemGroupedBackground))
+            }
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { TripActionButton("Cancel", primary: false) { dismiss() } }.tripToolbarBackground() }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    TripActionButton("Cancel", primary: false) { dismiss() }
+                }.tripToolbarBackground()
+                if searchFocused {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { searchFocused = false }
+                            .accessibilityHint("Hides the keyboard and keeps the search results")
+                    }
+                }
+            }
             .task {
                 let supported = await LanguageAvailability().supportedLanguages
                 languages = Array(Set(supported.map(\.minimalIdentifier))).sorted { name($0).localizedStandardCompare(name($1)) == .orderedAscending }

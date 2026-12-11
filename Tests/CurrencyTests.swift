@@ -167,6 +167,29 @@ final class CurrencyTests: XCTestCase {
         XCTAssertEqual(store.fieldText(for: .target, focused: false), "0")
     }
 
+    func testPickerBrowsesTheCatalogueAndFiltersByCodeOrCountry() {
+        XCTAssertEqual(Set(Currency.searchResults(for: "").map(\.code)), Set(Currency.all.map(\.code)))
+        XCTAssertEqual(Currency.searchResults(for: " \n "), Currency.searchResults(for: ""))
+        XCTAssertEqual(Currency.searchResults(for: " jPy ").map(\.code), ["JPY"])
+        XCTAssertTrue(Currency.searchResults(for: "Bora Bora").contains { $0.code == "XPF" })
+        XCTAssertTrue(Currency.searchResults(for: "zzzzzz").isEmpty)
+    }
+
+    @MainActor func testHomeCurrencyExplainsEmptyInvalidAndUnavailableValues() throws {
+        let suite = UUID().uuidString
+        let preferences = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { preferences.removePersistentDomain(forName: suite) }
+        let store = ConverterStore(preferences: preferences, cacheURL: FileManager.default.temporaryDirectory.appendingPathComponent(suite))
+        store.edit("", side: .source)
+        XCTAssertEqual(store.homeDetail, "Enter an amount in either currency.")
+        store.edit("?", side: .source)
+        XCTAssertEqual(store.homeDetail, "Check the amount you entered.")
+        store.edit("100", side: .source)
+        XCTAssertEqual(store.homeDetail, "Open Full converter to refresh rates.")
+        store.target = store.source
+        XCTAssertEqual(store.homeDetail, "Same currency")
+    }
+
     func testAllRequestedCurrenciesAndAliases() {
         let required = Set(["USD", "CAD", "MXN", "EUR", "JPY", "TWD", "KRW", "HKD", "CNY", "VND", "GBP", "AED", "QAR", "SAR", "ILS", "XPF", "FJD", "BRL"])
         XCTAssertTrue(required.isSubset(of: Set(Currency.all.map(\.code))))

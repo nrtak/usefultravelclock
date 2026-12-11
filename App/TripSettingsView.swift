@@ -71,7 +71,18 @@ struct TripSettingsView: View {
 }
 extension Color {
     init(hex: String) { let value = UInt32(hex, radix: 16) ?? 0xF3F3F3; self.init(red: Double((value >> 16) & 255)/255, green: Double((value >> 8) & 255)/255, blue: Double(value & 255)/255) }
-    static func readable(on hex: String) -> Color { let n = UInt32(hex, radix:16) ?? 0xFFFFFF; let values = [Double((n >> 16)&255)/255, Double((n >> 8)&255)/255, Double(n&255)/255].map { $0 <= 0.04045 ? $0/12.92 : pow(($0+0.055)/1.055, 2.4) }; return values[0]*0.2126 + values[1]*0.7152 + values[2]*0.0722 > 0.179 ? .black : .white }
+    static func readable(on hex: String) -> Color {
+        surfaceScheme(on: hex) == .light ? .black : .white
+    }
+    static func surfaceScheme(on hex: String) -> ColorScheme {
+        let rgb = UInt32(hex, radix: 16) ?? 0xF3F3F3
+        let channels = [(rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255].map { component -> Double in
+            let value = Double(component) / 255
+            return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        let luminance = channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722
+        return luminance > 0.179 ? .light : .dark
+    }
 }
 
 

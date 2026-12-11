@@ -68,8 +68,8 @@ struct DashboardHome: View {
                 if !editingCurrency && (sections.isEmpty || slots == 0) {
                     ViewThatFits(in: .vertical) {
                         VStack(spacing: 12) {
-                            Text(sections.isEmpty ? "Make Home your own" : "Your tools are always available").font(.headline)
-                            Text("Use Customize to choose which clocks and currency tools appear on Home.").font(.subheadline)
+                            Text(slots == 0 ? "Home cards need more room" : "Make Home your own").font(.headline)
+                            Text(slots == 0 ? "Your card choices are saved. Use the tabs below to open your tools." : "Tap Customize to add clocks or currency to Home.").font(.subheadline)
                         }.multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                         Color.clear.frame(height: 0)
                     }
@@ -337,7 +337,7 @@ struct HomeCurrencyCard: View {
                 amountField(.target)
             }
             if !editing {
-                Text("Estimate · " + store.detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                Text(store.homeDetail).font(.footnote).foregroundStyle(.secondary).lineLimit(spacious ? 2 : 1)
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
         .toolbar {

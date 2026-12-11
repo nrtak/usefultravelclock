@@ -84,6 +84,17 @@ final class ConverterStore: ObservableObject {
         return rateDetail
     }
 
+    var homeDetail: String {
+        guard Amount.parse(amount) != nil else {
+            return amount.isEmpty ? "Enter an amount in either currency." : "Check the amount you entered."
+        }
+        if source == target { return "Same currency" }
+        guard snapshot?.multiplier(from: source, to: target) != nil else {
+            return isLoading ? rateDetail : "Open Full converter to refresh rates."
+        }
+        return "Estimate · " + rateDetail
+    }
+
     var rateDetail: String {
         if source == target { return "Same currency" }
         guard let snapshot, snapshot.multiplier(from: source, to: target) != nil else {
