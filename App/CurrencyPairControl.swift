@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Shared searchable currency selection for photo prices and item totals.
 struct CurrencyPairControl: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ObservedObject var store: ConverterStore
     var onPickerVisibilityChange: (Bool) -> Void = { _ in }
     @State private var selection: Side?
@@ -10,14 +11,15 @@ struct CurrencyPairControl: View {
         var id: String { rawValue }
     }
     var body: some View {
-        HStack(spacing: 8) {
+        (typeSize >= .xxLarge ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))) {
             currencyButton("From", code: store.source, side: .source)
             Button {
                 store.swap()
-            } label: { Image(systemName: "arrow.left.arrow.right").frame(width: 44, height: 44) }
-                .accessibilityLabel("Swap currencies")
+            } label: { Image(systemName: typeSize >= .xxLarge ? "arrow.up.arrow.down" : "arrow.left.arrow.right").frame(width: 44, height: 44) }
+                .buttonStyle(.borderless).accessibilityLabel("Swap currencies")
             currencyButton("To", code: store.target, side: .target)
         }
+        .fixedSize(horizontal: false, vertical: true)
         .onChange(of: selection) { _, side in onPickerVisibilityChange(side != nil) }
         .sheet(item: $selection) { side in
             CurrencyPicker(selectedCode: side == .source ? store.source : store.target, title: side == .source ? "Convert from" : "Convert to") { code in
@@ -32,8 +34,8 @@ struct CurrencyPairControl: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack { Text(label).font(.subheadline).foregroundStyle(.secondary); Spacer(); Image(systemName: "magnifyingglass").font(.subheadline) }
                 Text("\(currency.symbol) \(code)").font(.headline)
-                Text(currency.countryLabel).font(.subheadline).lineLimit(1).minimumScaleFactor(0.9)
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(8)
+                Text(currency.countryLabel).font(.subheadline).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+            }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).padding(8)
                 .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
         }.buttonStyle(.plain).accessibilityLabel("\(label): \(currency.name), \(currency.countryLabel). Change currency")
     }

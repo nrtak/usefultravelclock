@@ -7,6 +7,39 @@ final class CurrencyTests: XCTestCase {
         Rate(date: "2026-09-24", base: "USD", quote: "JPY", rate: 160)
     ])
 
+    func testUnitQuotesUseReadableDirectionAndLocalizedNumbers() {
+        let us = Locale(identifier: "en_US")
+        let de = Locale(identifier: "de_DE")
+        XCTAssertEqual(snapshot.unitRate(from: "EUR", to: "JPY", locale: us), "1 EUR ≈ 200 JPY")
+        XCTAssertEqual(snapshot.unitRate(from: "JPY", to: "EUR", locale: us), "1 EUR ≈ 200 JPY")
+        XCTAssertEqual(snapshot.unitRate(from: "USD", to: "EUR", locale: us), "1 EUR ≈ 1.25 USD")
+        XCTAssertEqual(snapshot.unitRate(from: "EUR", to: "USD", locale: de), "1 EUR ≈ 1,25 USD")
+        let won = RateSnapshot(fetchedAt: Date(), rows: [
+            Rate(date: "2026-09-25", base: "USD", quote: "KRW", rate: 1324)
+        ])
+        XCTAssertEqual(won.unitRate(from: "KRW", to: "USD", locale: us), "1 USD ≈ 1,324 KRW")
+        XCTAssertEqual(won.unitRate(from: "USD", to: "KRW", locale: us), "1 USD ≈ 1,324 KRW")
+    }
+
+    func testSwappingAtRoundingBoundaryPreservesQuote() {
+        let pair = RateSnapshot(fetchedAt: Date(), rows: [
+            Rate(date: "2026-10-05", base: "USD", quote: "JMD", rate: Decimal(string: "158.25")!),
+            Rate(date: "2026-10-05", base: "USD", quote: "CUP", rate: 24)
+        ])
+        for (from, to) in [("JMD", "CUP"), ("CUP", "JMD")] {
+            XCTAssertEqual(pair.unitRate(from: from, to: to, locale: Locale(identifier: "en_US")), "1 CUP ≈ 6.5938 JMD")
+        }
+    }
+
+    func testUnitQuotesSkipUnavailableOrIdenticalPairs() {
+        XCTAssertNil(snapshot.unitRate(from: "USD", to: "USD"))
+        XCTAssertNil(snapshot.unitRate(from: "JPY", to: "XPF"))
+        let bad = RateSnapshot(fetchedAt: Date(), rows: [
+            Rate(date: "2026-09-25", base: "USD", quote: "KRW", rate: 0)
+        ])
+        XCTAssertNil(bad.unitRate(from: "KRW", to: "USD"))
+    }
+
     func testCrossRateAndInverse() {
         XCTAssertEqual(snapshot.multiplier(from: "EUR", to: "JPY"), 200)
         XCTAssertEqual(snapshot.multiplier(from: "EUR", to: "USD"), Decimal(string: "1.25"))
@@ -401,6 +434,25 @@ final class CurrencyTests: XCTestCase {
         XCTAssertFalse(store.updateFailed)
         XCTAssertNil(store.lastManualRefresh)
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    @MainActor
+    func testIncompleteFreshCacheRetriesForSelectedPair() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let cache = directory.appendingPathComponent("rates.json")
+        defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let partial = RateSnapshot(fetchedAt: Date(), rows: [snapshot.rows[0]])
+        try JSONEncoder().encode(partial).write(to: cache)
+        let converter = ConverterStore(preferences: defaults, cacheURL: cache, service: StubService(snapshot: snapshot), isOffline: { false })
+        converter.source = "EUR"
+        converter.target = "JPY"
+        XCTAssertNil(converter.snapshot?.multiplier(from: "EUR", to: "JPY"))
+        await converter.refresh()
+        XCTAssertEqual(converter.snapshot?.multiplier(from: "EUR", to: "JPY"), 200)
+        XCTAssertNil(converter.lastManualRefresh)
     }
 
     @MainActor

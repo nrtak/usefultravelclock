@@ -24,6 +24,7 @@ struct TravelDashboard: View {
     @State private var picker: String?
     @State private var settings = false
     @State private var shift: Double = 0
+    @State private var moreCitiesBelow = false
     private var destination: City? { clock.allCities.first { $0.id == destinationID } }
     private var effectiveTabOrder: String {
         if !savedTabs.isEmpty { return savedTabs }
@@ -57,7 +58,7 @@ struct TravelDashboard: View {
             }
         }
         .tripNavigationAppearance()
-        .tint(.blue)
+        .tint(.sapphire)
         .overlay { if phase != .active { Color(.systemBackground).ignoresSafeArea().overlay(Label("Timi Clock", systemImage: "lock").font(.title)) } }
         .sheet(isPresented: Binding(get: { picker != nil }, set: { if !$0 { picker = nil } })) { cityPicker }
         .sheet(isPresented: $customizingHome) { HomeCustomizationView(savedSections: $savedHomeSections) }
@@ -175,12 +176,26 @@ struct TravelDashboard: View {
             ForEach(sections) { section in
                 switch section {
                 case .clocks:
-                    HomeClockPair(date: date, destination: destination) { picker = $0 }
+                    HomeClockPair(date: date, destination: destination, comparing: shift != 0) { picker = $0 }
                         .contextMenu { Button("Customize Home") { customizingHome = true } }
                 case .cities:
                     if scrollCities {
                         ScrollView { otherCities(at: date, timeWidth: timeWidth) }
                             .scrollBounceBehavior(.basedOnSize)
+                            .onScrollGeometryChange(for: Bool.self) { geometry in
+                                geometry.visibleRect.maxY + 1 < geometry.contentSize.height
+                            } action: { _, hasMore in
+                                moreCitiesBelow = hasMore
+                            }
+                            .mask {
+                                VStack(spacing: 0) {
+                                    Color.black
+                                    if moreCitiesBelow {
+                                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                                            .frame(height: 18)
+                                    }
+                                }
+                            }
                     } else {
                         otherCities(at: date, timeWidth: timeWidth)
                     }
@@ -196,8 +211,10 @@ struct TravelDashboard: View {
                     .contextMenu { Button("Customize Home") { customizingHome = true } }
                 Spacer(minLength: 8)
                 Button { picker = "add" } label: {
-                    Image(systemName: "plus").frame(minWidth: 44, minHeight: 44)
-                }.tripButtonStyle().accessibilityLabel("Add a city")
+                    Image(systemName: "plus.circle.fill").font(.title2)
+                        .symbolRenderingMode(.hierarchical).frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain).foregroundStyle(Color.sapphire).accessibilityLabel("Add a city")
                 if editingCities || !comparisonCities.isEmpty {
                     Button(editingCities ? "Done" : "Edit") { editingCities.toggle() }
                         .tripButtonStyle()
@@ -234,22 +251,22 @@ struct TravelDashboard: View {
                 .accessibilityValue("\(reference), \(direction)")
         return VStack(alignment: .leading, spacing: 4) {
             if typeSize.isAccessibilitySize {
-                Text("Compare times").font(.headline)
+                comparisonHeading
                 HStack {
                     slider
                     Button { shift = 0 } label: {
                         Image(systemName: "arrow.counterclockwise").frame(minWidth: 44, minHeight: 44)
-                    }.disabled(shift == 0).accessibilityLabel("Return to now")
+                    }.tripButtonStyle(primary: shift != 0).disabled(shift == 0).accessibilityLabel("Return to now")
                 }
             } else {
                 ViewThatFits(in: .horizontal) {
                     HStack {
-                        Text("Compare times").font(.headline).fixedSize()
+                        comparisonHeading.fixedSize()
                         Spacer(minLength: 12)
                         returnToNowButton.fixedSize()
                     }
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Compare times").font(.headline)
+                        comparisonHeading
                         returnToNowButton
                     }
                 }
@@ -258,14 +275,22 @@ struct TravelDashboard: View {
                     .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true).accessibilityHidden(true)
             }
-        }.tripPanel()
+        }.tripPanel(accent: shift == 0 ? .sapphire : .orange)
+    }
+    private var comparisonHeading: some View {
+        HStack(spacing: 6) {
+            if shift != 0 {
+                Image(systemName: "clock.arrow.circlepath").foregroundStyle(.orange).accessibilityHidden(true)
+            }
+            Text(shift == 0 ? "Compare times" : "Comparing")
+        }.font(.headline)
     }
     private var returnToNowButton: some View {
         Group {
             if shift == 0 {
                 Label("Live time", systemImage: "clock").font(.subheadline).foregroundStyle(.secondary)
             } else {
-                Button("Return to now") { shift = 0 }.tripButtonStyle()
+                Button("Return to now") { shift = 0 }.font(.subheadline.weight(.semibold)).tripButtonStyle(primary: true)
             }
         }.frame(minHeight: 44)
     }
@@ -373,7 +398,7 @@ struct TravelDashboard: View {
     @ViewBuilder
     private func comparisonAnalogClock(zone: String?, at date: Date) -> some View {
         if clock.showAnalog {
-            if let zone { TripAnalogClock(date: date, zone: zone).foregroundStyle(.secondary) }
+            if let zone { TripAnalogClock(date: date, zone: zone).foregroundStyle(Color.primary.opacity(0.76)) }
             else { Color.clear.frame(width: 54, height: 54).accessibilityHidden(true) }
         }
     }

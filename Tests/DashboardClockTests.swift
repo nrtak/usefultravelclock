@@ -86,6 +86,18 @@ final class DashboardClockTests: XCTestCase {
         XCTAssertEqual(store.cityIDs, ["nyc", "lon", "tyo", "mel", "sfo"])
     }
 
+    @MainActor func testUnavailableManualHomeUsesDeviceTimeAndValidPickerSelection() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set("manual", forKey: "usefultravelclock-home-mode")
+        defaults.set("removed-city", forKey: "usefultravelclock-home-city")
+        let store = UsefulTravelClockStore(defaults: defaults)
+        XCTAssertEqual(store.homeMode, .automatic)
+        XCTAssertEqual(store.homeTimeZoneID, store.deviceTimeZoneID)
+        XCTAssertNotNil(store.homeCity)
+    }
+
     @MainActor func testRestoredCitiesDiscardDuplicatesAndInvalidIDsBeforeLimit() throws {
         let suite = "comparison." + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!

@@ -2,6 +2,14 @@ import SwiftUI
 import Translation
 
 enum TranslationLanguageLabel {
+    static func compactName(_ code: String, locale: Locale = .current) -> String {
+        let normalized = code.replacingOccurrences(of: "_", with: "-").lowercased()
+        if normalized == "en" || normalized == "en-latn" {
+            return locale.localizedString(forLanguageCode: "en") ?? "English"
+        }
+        return name(code, locale: locale)
+    }
+
     static func name(_ code: String, locale: Locale = .current) -> String {
         let normalized = code.replacingOccurrences(of: "_", with: "-").lowercased()
         let name = locale.localizedString(forIdentifier: code) ?? code

@@ -47,9 +47,10 @@ struct PriceImageView: View {
     var body: some View {
         GeometryReader { geometry in
             ScrollView {
-                content(cameraHeight: max(240, min(360, geometry.size.height * 0.46)), pageSize: geometry.size.height < 650 ? 2 : 4)
+                content(cameraHeight: max(250, min(430, geometry.size.height * 0.53)), pageSize: geometry.size.height < 650 ? 2 : 4)
             }.scrollBounceBehavior(.basedOnSize)
         }
+        .background(Color(.systemGroupedBackground))
         .sheet(item: $editingPrice) { price in
             PriceCorrectionView(price: price, currency: .named(store.source)) { text in
                 guard let corrected = PriceRecognition.correcting(prices, id: price.id, text: text) else { return false }
@@ -62,56 +63,56 @@ struct PriceImageView: View {
         VStack(spacing: 10) {
             CurrencyPairControl(store: store) { choosingCurrency = $0 }
             Toggle("Include unmarked numbers", isOn: $includeUnmarked).font(.subheadline)
-            HStack(spacing: 8) {
-                priceModeButton("Live Camera", icon: "camera.viewfinder", selected: live) {
-                    photoRevision = UUID(); recognizedPhotoText = nil; photo = nil; busy = false; live = true; data = nil; prices = []; page = 0
-                    pricesHeld = false; scanID = UUID(); error = ""
-                    captureID = nil; capturingPhoto = false; referencePhoto = nil; noPriceFound = false
-                    scanningPaused = false
-                }
-                priceModeButton("Photo", icon: "photo", selected: !live) {
-                    photo = nil; choosesPhoto = true
+            CaptureModeBar(selection: live ? .live : .photo) { mode in
+                if mode == .photo {
+                    photo = nil
+                    choosesPhoto = true
+                } else if !live {
+                    photoRevision = UUID()
+                    recognizedPhotoText = nil
+                    photo = nil
+                    busy = false
+                    live = true
+                    data = nil
+                    restartScan()
                 }
             }
             .photosPicker(isPresented: $choosesPhoto, selection: $photo, matching: .images)
             SavedConversionNotice(saved: savedPrices) { showsSavedPrices = true }
-            if live {
-                LiveTextCamera(covered: choosingCurrency || choosesPhoto || showsSavedPrices || priceDraft != nil || editingPrice != nil, recognitionEnabled: live && !pricesHeld && !scanningPaused && !busy, onText: captureLivePrices, onError: { error = $0; capturingPhoto = false }, resetID: scanID, captureID: captureID, onPhoto: { image in
+            if live && (!pricesHeld || referencePhoto == nil) {
+                LiveTextCamera(guidance: priceGuidance, covered: choosingCurrency || choosesPhoto || showsSavedPrices || priceDraft != nil || editingPrice != nil, recognitionEnabled: live && !pricesHeld && !scanningPaused && !busy, onText: captureLivePrices, onError: { error = $0; capturingPhoto = false }, resetID: scanID, captureID: captureID, onPhoto: { image in
                     guard live else { return }
                     let manualCapture = capturingPhoto
                     capturingPhoto = false
                     guard let raw = ConversionPhoto.jpeg(from: image) else { error = "Couldn’t read that photo."; return }
                     referencePhoto = raw
                     if manualCapture { startRecognition(raw) }
-                }).frame(height: cameraHeight).clipShape(RoundedRectangle(cornerRadius: 14))
+                }).frame(height: pricesHeld || scanningPaused ? 150 : cameraHeight).clipShape(RoundedRectangle(cornerRadius: 14))
                     .overlay(alignment: .bottom) {
-                        Button { capturingPhoto = true; captureID = UUID() } label: {
-                            ZStack {
-                                Circle().fill(.white).frame(width: 54, height: 54)
-                                Circle().stroke(.black.opacity(0.35), lineWidth: 2).frame(width: 44, height: 44)
-                                if capturingPhoto { ProgressView().tint(.black) }
-                                else { Image(systemName: "camera.fill").foregroundStyle(.black) }
-                            }.frame(width: 64, height: 64).contentShape(Circle())
-                        }.buttonStyle(.plain).disabled(capturingPhoto).accessibilityLabel("Take photo of prices")
-                            .padding(.bottom, 8)
+                        if !pricesHeld && !scanningPaused {
+                            Button { capturingPhoto = true; captureID = UUID() } label: {
+                                ZStack {
+                                    Circle().fill(.white).frame(width: 54, height: 54)
+                                    Circle().stroke(.black.opacity(0.35), lineWidth: 2).frame(width: 44, height: 44)
+                                    if capturingPhoto { ProgressView().tint(.black) }
+                                    else { Image(systemName: "camera.fill").foregroundStyle(.black) }
+                                }.frame(width: 64, height: 64).contentShape(Circle())
+                            }.buttonStyle(.plain).disabled(capturingPhoto).accessibilityLabel("Take photo of prices")
+                                .padding(.bottom, 8)
+                        }
                     }
             }
-            if let data, let image = UIImage(data: data) {
+            if let preview = live ? referencePhoto : data, let image = UIImage(data: preview) {
                 Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 160)
+                    .accessibilityLabel("Price photo")
                 Label("Photo captured", systemImage: "checkmark.circle.fill").font(.subheadline).foregroundStyle(.secondary)
             }
             if live {
-                HStack {
-                    Text(capturingPhoto ? "Capturing photo…" : scanningPaused ? "Paused" : pricesHeld ? "Prices held" : "Scanning for prices…").font(.subheadline).foregroundStyle(.secondary)
-                    Spacer()
-                    Button {
-                        scanningPaused.toggle()
-                        if !scanningPaused { prices = []; page = 0; pricesHeld = false; captureID = nil; scanID = UUID() }
-                    } label: { Label(scanningPaused ? "Resume" : "Pause", systemImage: scanningPaused ? "play.fill" : "pause.fill") }
-                        .font(.subheadline).frame(minHeight: 44).disabled(capturingPhoto)
-                    Button { prices = []; page = 0; pricesHeld = false; scanningPaused = false; captureID = nil; capturingPhoto = false; referencePhoto = nil; scanID = UUID() } label: {
-                        Label("Scan again", systemImage: "arrow.clockwise")
-                    }.disabled(!pricesHeld)
+                ScanActions(paused: scanningPaused, busy: capturingPhoto, canRestart: pricesHeld || scanningPaused, hasResults: pricesHeld) {
+                    if scanningPaused { restartScan() }
+                    else { scanningPaused = true }
+                } restart: {
+                    restartScan()
                 }
             }
             if busy { ProgressView("Reading prices…") }
@@ -123,12 +124,17 @@ struct PriceImageView: View {
                             Text(convert(price.value)).font(.headline)
                         }
                         Spacer()
-                        Image(systemName: "pencil").foregroundStyle(.blue)
+                        Image(systemName: "pencil").foregroundStyle(Color.sapphire)
                     }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).padding(8)
                         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
                 }.buttonStyle(.plain).accessibilityLabel("Edit recognized price " + Amount.format(price.value, currency: .named(store.source)))
             }
-            if !prices.isEmpty { Text("Tap a price to correct it.").font(.footnote).foregroundStyle(.secondary) }
+            if !prices.isEmpty {
+                Text(Currency.named(store.source).fractionDigits == 3
+                     ? "Check the decimal point. A single separator before three digits is treated as a decimal. Tap a price to correct it."
+                     : "Tap a price to correct it.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             if prices.count > pageSize { HStack { Button("Previous") { page -= 1 }.disabled(page == 0); Spacer(); Button("Next") { page += 1 }.disabled((page+1)*pageSize >= prices.count) } }
             if !prices.isEmpty {
                 ForEach(Array(prices.dropFirst(page * pageSize).prefix(pageSize))) { price in
@@ -137,15 +143,16 @@ struct PriceImageView: View {
                     }.tripButtonStyle().disabled(live && referencePhoto == nil)
                 }
             }
-            if live && prices.isEmpty && noPriceFound && !scanningPaused {
-                Text("No prices found yet. Move closer to a currency symbol or choose Photo.").font(.subheadline).foregroundStyle(.secondary)
+            if includeUnmarked {
+                Text("Check for quantities and product numbers.").font(.footnote).foregroundStyle(.secondary)
             }
             TripRateStatus(store: store).font(.footnote).foregroundStyle(.secondary)
-            if let checked = store.lastChecked { Text(checked).font(.footnote).foregroundStyle(.secondary) }
-            Text(error).font(.subheadline).foregroundStyle(.red)
-            Text(includeUnmarked ? "Unmarked numbers use the From currency. Check for product IDs or quantities. Prices stay until you scan again." : "Only marked prices are read. Prices stay until you scan again. Check the currency and values.").font(.subheadline).foregroundStyle(.secondary)
-            Spacer()
-        }.padding().navigationTitle("Photo prices").navigationBarTitleDisplayMode(.inline)
+            if store.source != store.target {
+                TripRefreshStamp(success: store.lastManualRefresh, detail: store.rateDetail, checked: store.rateCheckStamp)
+                    .font(.footnote)
+            }
+            if !error.isEmpty { Text(error).font(.subheadline).foregroundStyle(.red) }
+        }.padding(12).navigationTitle("Scan prices").navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showsSavedPrices) { SavedConversionsView(saved: savedPrices) }
         .sheet(item: $priceDraft) { draft in SaveConversionView(draft: draft, initialPhoto: live ? referencePhoto : data, saved: savedPrices) }
         .task(id: scanID) {
@@ -179,24 +186,26 @@ struct PriceImageView: View {
         }
         .onDisappear { photoRevision = UUID(); busy = false }
     }
-    private func priceModeButton(_ title: String, icon: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 5) {
-                Image(systemName: icon).font(.title2)
-                Text(title).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.9)
-            }
-            .frame(maxWidth: .infinity, minHeight: 58)
-            .foregroundStyle(selected ? Color.white : Color.blue)
-            .background(selected ? Color.blue : Color.blue.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.blue, lineWidth: selected ? 0 : 1.5))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .overlay(alignment: .topTrailing) { if selected { Image(systemName: "checkmark.circle.fill").font(.subheadline).padding(5).accessibilityHidden(true) } }
-            .accessibilityAddTraits(selected ? .isSelected : [])
+    private var priceGuidance: String {
+        if noPriceFound { return includeUnmarked ? "Move closer and hold steady" : "Include the currency symbol or code" }
+        return includeUnmarked ? "Hold steady over a price" : "Point at a price with a currency symbol"
     }
+
+    private func restartScan() {
+        prices = []
+        page = 0
+        pricesHeld = false
+        scanningPaused = false
+        captureID = nil
+        capturingPhoto = false
+        referencePhoto = nil
+        error = ""
+        noPriceFound = false
+        scanID = UUID()
+    }
+
     private func captureLivePrices(_ text: String) {
-        guard live && !pricesHeld && !scanningPaused && !busy else { return }
+        guard live && !pricesHeld && !scanningPaused && !busy && !capturingPhoto else { return }
         let captured = PriceRecognition.read(text, currency: .named(store.source), includeUnmarked: includeUnmarked)
         guard !captured.isEmpty else { return }
         prices = captured
@@ -298,6 +307,7 @@ struct TripTranslateView: View {
     @State private var noTextFound = false
     @State private var languageSide: TranslationLanguageSide?
     @State private var showingNote = false
+    @State private var copiedTranslation = false
     private var translationContent: some View {
         ScrollView {
             VStack(spacing: 14) {
@@ -308,9 +318,9 @@ struct TripTranslateView: View {
                             focusedField = nil
                             let previous = source; source = target; target = previous
                         } label: { Image(systemName: typeSize.isAccessibilitySize ? "arrow.up.arrow.down" : "arrow.left.arrow.right").frame(width: 44, height: 44) }
-                            .buttonStyle(.plain).accessibilityLabel("Swap languages")
+                            .buttonStyle(.plain).foregroundStyle(Color.sapphire).accessibilityLabel("Swap languages")
                         languageButton("To", selection: $target, side: .target)
-                    }
+                    }.fixedSize(horizontal: false, vertical: true)
                     DisclosureGroup("Offline languages") {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(languageStatus).foregroundStyle(.secondary)
@@ -321,35 +331,25 @@ struct TripTranslateView: View {
                             }.disabled(connection.isOffline || Locale.Language(identifier: source).isEquivalent(to: Locale.Language(identifier: target)))
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     }.font(.subheadline)
-                }.tripPanel(accent: .purple)
+                }.tripPanel()
                 VStack(alignment: .leading, spacing: 10) {
-                    (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout())) {
-                        translationModeButton("Text", icon: "text.alignleft", selected: !liveTranslation && image == nil) { photo = nil; liveScanID = UUID(); keepingPhoto = false; liveTranslation = false; image = nil }
-                        translationModeButton("Live camera", icon: "camera.viewfinder", selected: liveTranslation) {
-                            guard !liveTranslation else { return }
-                            photo = nil
-                            resetTranslationScan()
-                            liveTranslation = true
-                        }
-                        translationModeButton("Photo", icon: "photo", selected: !liveTranslation && image != nil) {
-                            photo = nil
-                            choosingTranslationPhoto = true
-                        }
-                            .photosPicker(isPresented: $choosingTranslationPhoto, selection: $photo, matching: .images)
-                            .accessibilityLabel("Choose photo to translate")
-
-                    }
+                    CaptureModeBar(selection: liveTranslation ? .live : (image == nil ? .text : .photo),
+                                   includesText: true, select: selectInputMode)
+                        .photosPicker(isPresented: $choosingTranslationPhoto, selection: $photo, matching: .images)
                     if liveTranslation {
-                        LiveTextCamera(covered: translationCovered, recognitionEnabled: liveTranslation && !livePaused && !keepingPhoto, onText: { if liveTranslation && !livePaused { liveText = $0 } }, onError: { message = $0; keepingPhoto = false }, resetID: liveScanID, captureID: liveCaptureID, onPhoto: { photo in
+                        LiveTextCamera(guidance: noTextFound && liveText.isEmpty ? "Move closer and hold steady" : "Point at text to translate", covered: translationCovered, recognitionEnabled: liveTranslation && !livePaused && !keepingPhoto, onText: { if liveTranslation && !livePaused { liveText = $0 } }, onError: { message = $0; keepingPhoto = false }, resetID: liveScanID, captureID: liveCaptureID, onPhoto: { photo in
                             guard active, liveTranslation, keepingPhoto else { return }
                             keepingPhoto = false
                             guard let captured = ConversionPhoto.jpeg(from: photo) else { message = "Couldn’t keep photo. Tap Scan again to retry."; return }
-                            image = captured; livePaused = true; output = ""; message = "Reading photo…"
+                            config = nil
+                            image = captured; livePaused = true; input = ""; output = ""; message = "Reading photo…"
+                            loadingTranslationPhoto = true
                             let generation = liveScanID
                             Task {
+                                defer { if generation == liveScanID { loadingTranslationPhoto = false } }
                                 do {
                                     let recognized = try await ImageText.read(captured).map(\.text).joined(separator: "\n")
-                                    guard generation == liveScanID && liveTranslation else { return }
+                                    guard generation == liveScanID, liveTranslation, !translationCovered else { return }
                                     input = recognized
                                     if input.isEmpty { message = "No text found. Move closer or try another photo."; return }
                                     guard !Locale.Language(identifier: source).isEquivalent(to: Locale.Language(identifier: target)) else {
@@ -360,22 +360,20 @@ struct TripTranslateView: View {
                                     if config == next { config?.invalidate() } else { config = next }
                                 } catch { if generation == liveScanID && liveTranslation { message = "Couldn’t read photo. Tap Scan again to retry." } }
                             }
-                        }).frame(height: 300).clipShape(RoundedRectangle(cornerRadius: 14))
+                        }).frame(height: livePaused ? 150 : 340).clipShape(RoundedRectangle(cornerRadius: 14))
                             .overlay(alignment: .bottom) {
-                                Button { focusedField = nil; keepingPhoto = true; liveCaptureID = UUID() } label: {
-                                    Image(systemName: "camera.fill").foregroundStyle(.black).frame(width: 56, height: 56).background(.white, in: Circle())
-                                }.buttonStyle(.plain).padding(8).disabled(keepingPhoto).accessibilityLabel("Capture translation photo")
+                                if !livePaused {
+                                    Button { focusedField = nil; keepingPhoto = true; liveCaptureID = UUID() } label: {
+                                        Image(systemName: "camera.fill").foregroundStyle(.black).frame(width: 56, height: 56).background(.white, in: Circle())
+                                    }.buttonStyle(.plain).padding(8).disabled(keepingPhoto).accessibilityLabel("Capture translation photo")
+                                }
                             }
-                        HStack {
-                            Text(keepingPhoto ? "Keeping photo…" : livePaused ? "Paused · results held" : noTextFound && liveText.isEmpty ? "No text found · move closer" : "Scanning for text…").font(.subheadline).foregroundStyle(.secondary)
-                            Spacer()
-                            Button(livePaused ? "Resume" : "Pause", systemImage: livePaused ? "play.fill" : "pause.fill") {
-                                if livePaused { resetTranslationScan() }
-                                else { keepingPhoto = true; liveCaptureID = UUID(); livePaused = true }
-                            }.font(.subheadline).frame(minHeight: 44).disabled(keepingPhoto)
-                            Button("Scan again", systemImage: "arrow.clockwise") { resetTranslationScan() }.font(.subheadline).frame(minHeight: 44).disabled(keepingPhoto)
+                        ScanActions(paused: livePaused, busy: keepingPhoto) {
+                            if livePaused { resetTranslationScan() }
+                            else { keepingPhoto = true; liveCaptureID = UUID(); livePaused = true }
+                        } restart: {
+                            resetTranslationScan()
                         }
-                        Text("Translates as you point the camera at text.").font(.subheadline).foregroundStyle(.secondary)
                     }
                     if let image, let ui = UIImage(data: image) { Image(uiImage: ui).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: 100) }
                     TextField("Enter text to translate", text: Binding(get: { input }, set: { value in
@@ -390,17 +388,19 @@ struct TripTranslateView: View {
                         if config == next { config?.invalidate() } else { config = next }
                     } label: { Label("Translate", systemImage: "arrow.right").frame(maxWidth: .infinity) }
                     .tripButtonStyle(primary: true).disabled(loadingTranslationPhoto || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || Locale.Language(identifier: source).isEquivalent(to: Locale.Language(identifier: target)))
-                }.tripPanel(accent: .blue)
+                }.tripPanel()
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack {
+                    (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())) {
                         Text("Translation").font(.headline).accessibilityAddTraits(.isHeader)
-                        Spacer()
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        copyTranslationButton
                         Button("Save", systemImage: "bookmark") { focusedField = nil; saveCurrentTranslation() }
                             .disabled(loadingTranslationPhoto || (output.isEmpty && image == nil))
                             .frame(minHeight: 44)
                     }
                     TextField("Your translation appears here", text: Binding(get: { output }, set: { edited in
                         guard edited != output else { return }
+                        if loadingTranslationPhoto { photo = nil; liveScanID = UUID(); loadingTranslationPhoto = false }
                         config = nil
                         message = ""
                         output = edited
@@ -411,7 +411,7 @@ struct TripTranslateView: View {
                             .focused($focusedField, equals: .note).lineLimit(1...4)
                             .textFieldStyle(.plain).padding(.vertical, 6)
                     }.font(.subheadline)
-                }.tripPanel(accent: .purple)
+                }.tripPanel()
                 if !message.isEmpty { Text(message).font(.subheadline).accessibilityAddTraits(.updatesFrequently) }
             }.padding(12)
         }.scrollDismissesKeyboard(.interactively).scrollBounceBehavior(.basedOnSize).background(Color(.systemGroupedBackground)).navigationBarTitleDisplayMode(.inline)
@@ -443,12 +443,13 @@ struct TripTranslateView: View {
             if message == "Reading photo…" || message == "Translating…" { message = "" }
             livePaused = true
             keepingPhoto = false
+            loadingTranslationPhoto = false
             liveCaptureID = nil
             liveScanID = UUID()
             config = nil
         }
         .onChange(of: input) { _, _ in translationSaveID = UUID() }
-        .onChange(of: output) { _, _ in translationSaveID = UUID() }
+        .onChange(of: output) { _, _ in copiedTranslation = false; translationSaveID = UUID() }
         .onChange(of: note) { _, _ in translationSaveID = UUID() }
         .onChange(of: image) { _, _ in translationSaveID = UUID() }
         .sheet(item: $languageSide) { side in
@@ -473,7 +474,17 @@ struct TripTranslateView: View {
             let next = TranslationSession.Configuration(source: Locale.Language(identifier: source), target: Locale.Language(identifier: target))
             if config == next { config?.invalidate() } else { config = next }
         }
-        .onChange(of: translationCovered) { _, covered in if covered { focusedField = nil; config = nil } }
+        .onChange(of: translationCovered) { _, covered in
+            guard covered else { return }
+            focusedField = nil
+            config = nil
+            if message == "Translating…" { message = "" }
+            if liveTranslation && loadingTranslationPhoto {
+                liveScanID = UUID()
+                loadingTranslationPhoto = false
+                message = "Reading interrupted. Tap Scan again to retry."
+            }
+        }
         .onChange(of: source) { _, _ in resetLanguagePair() }
         .onChange(of: target) { _, _ in resetLanguagePair() }
         .task(id: source + "|" + target) { await checkOfflineLanguages() }
@@ -490,7 +501,10 @@ struct TripTranslateView: View {
         }
         .translationTask(config) { session in await translate(using: session) }
         .task(id: photo) {
-            guard active, let selected = photo else { loadingTranslationPhoto = false; return }
+            guard active, let selected = photo else {
+                if !liveTranslation { loadingTranslationPhoto = false }
+                return
+            }
             let generation = UUID()
             liveScanID = generation; liveTranslation = false; liveCaptureID = nil
             keepingPhoto = false; config = nil; loadingTranslationPhoto = true
@@ -575,39 +589,63 @@ struct TripTranslateView: View {
     private func resetTranslationScan() {
         focusedField = nil
         livePaused = false; liveText = ""; image = nil; input = ""; output = ""; message = ""
-        keepingPhoto = false; liveCaptureID = nil; liveScanID = UUID(); config = nil
+        keepingPhoto = false; loadingTranslationPhoto = false
+        liveCaptureID = nil; liveScanID = UUID(); config = nil
+    }
+    private var copyTranslationButton: some View {
+        Button {
+            focusedField = nil
+            UIPasteboard.general.string = output
+            copiedTranslation = true
+        } label: {
+            Image(systemName: copiedTranslation ? "checkmark" : "doc.on.doc")
+                .frame(width: 44, height: 44)
+        }
+        .accessibilityLabel(copiedTranslation ? "Translation copied" : "Copy translation")
+        .disabled(loadingTranslationPhoto || output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        .task(id: copiedTranslation) {
+            guard copiedTranslation else { return }
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            copiedTranslation = false
+        }
     }
     private var savedTranslationsButton: some View {
         Button("Saved", systemImage: "bookmark") { focusedField = nil; saved = true }
             .accessibilityLabel("Saved translations")
     }
-    private func translationModeButton(_ title: String, icon: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button {
-            focusedField = nil
-            action()
-        } label: {
-            Label(title, systemImage: icon)
-                .font(.subheadline.weight(selected ? .semibold : .regular))
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .foregroundStyle(selected ? Color.accentColor : Color.secondary)
-                .background(selected ? Color.accentColor.opacity(0.12) : Color.clear, in: Capsule())
-                .contentShape(Rectangle())
-        }.buttonStyle(.plain)
-            .accessibilityAddTraits(selected ? .isSelected : [])
-            .accessibilityValue(selected ? "Selected" : "Not selected")
+    private func selectInputMode(_ mode: CaptureModeBar.Mode) {
+        focusedField = nil
+        switch mode {
+        case .text:
+            photo = nil
+            liveScanID = UUID()
+            keepingPhoto = false
+            loadingTranslationPhoto = false
+            liveTranslation = false
+            image = nil
+            if message == "Reading photo…" { message = "" }
+        case .live:
+            guard !liveTranslation else { return }
+            photo = nil
+            resetTranslationScan()
+            liveTranslation = true
+        case .photo:
+            photo = nil
+            choosingTranslationPhoto = true
+        }
     }
     private func languageButton(_ role: String, selection: Binding<String>, side: TranslationLanguageSide) -> some View {
         Button { focusedField = nil; languageSide = side } label: {
             VStack(alignment: .leading, spacing: 4) {
                 Text(role).font(.subheadline).foregroundStyle(.secondary)
                 HStack(spacing: 6) {
-                    Text(TranslationLanguageLabel.name(selection.wrappedValue))
+                    Text(TranslationLanguageLabel.compactName(selection.wrappedValue))
                         .font(.subheadline.weight(.semibold)).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Image(systemName: "chevron.down").font(.caption.weight(.semibold)).accessibilityHidden(true)
                 }
-            }.padding(10).frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-                .background(Color.blue.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+            }.padding(10).frame(maxWidth: .infinity, minHeight: 60, maxHeight: .infinity, alignment: .leading)
+                .background(Color.sapphire.opacity(0.065), in: RoundedRectangle(cornerRadius: 12))
         }.buttonStyle(.plain)
         .accessibilityLabel("\(role) language: \(TranslationLanguageLabel.name(selection.wrappedValue))")
         .accessibilityHint("Search supported languages")

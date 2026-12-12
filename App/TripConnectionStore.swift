@@ -24,11 +24,13 @@ struct TripVisibleTimeline<Content: View>: View {
 
 struct TripRefreshStamp: View {
     let success: Date?
-    let fallback: String
+    let detail: String
+    let checked: String?
     @State private var fresh = false
     var body: some View {
-        Text(fresh ? "Updated just now" : fallback)
-            .foregroundStyle(fresh ? Color.teal : Color.secondary)
+        let stamp = fresh ? "just now" : checked
+        Text(detail + (stamp.map { " · Checked " + $0 } ?? ""))
+            .foregroundStyle(.secondary)
             .task(id: success) {
                 let remaining = TripRefreshFreshness.remaining(success: success, now: Date())
                 fresh = remaining > 0

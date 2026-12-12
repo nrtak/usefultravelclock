@@ -5,8 +5,10 @@ struct HomeClockPair: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage("trip-home-color") private var homeColor = "EAF4ED"
     @AppStorage("trip-destination-color") private var destinationColor = "EAF1FC"
+    @ScaledMetric(relativeTo: .largeTitle) private var periodSize: CGFloat = 25.5
     let date: Date
     let destination: City?
+    var comparing = false
     let chooseCity: (String) -> Void
 
     var body: some View {
@@ -18,6 +20,12 @@ struct HomeClockPair: View {
         .fixedSize(horizontal: false, vertical: true)
         .background(Color(uiColor: .separator))
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay {
+            if comparing {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .strokeBorder(Color.orange, lineWidth: 2).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
     }
     private func comparisonCity(home: Bool, at date: Date) -> some View {
         let city = home ? (clock.homeMode == .manual ? clock.homeCity : nil) : destination
@@ -32,23 +40,31 @@ struct HomeClockPair: View {
         let offsetDescription = !home && clock.showDifference ? offset.map { TimeEngine.differenceFromHome($0) } : nil
         return Button { chooseCity(home ? "home" : "destination") } label: {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 5) {
-                    Text(role).font(.subheadline.weight(.medium))
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .foregroundStyle(Color.readable(on: home ? homeColor : destinationColor))
-                        .background(Color(hex: home ? homeColor : destinationColor), in: Capsule())
-                    if offsetDescription != nil, let offset {
-                        Text(TimeEngine.formatCityOffset(offset)).font(.caption.weight(.semibold))
-                            .padding(.horizontal, 5).padding(.vertical, 2)
-                            .background(palette.ink.opacity(0.12), in: Capsule())
+                let badge = home ? homeColor : destinationColor
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        Text(role).fixedSize()
+                        if offsetDescription != nil, let offset {
+                            Text(TimeEngine.formatCityOffset(offset)).fixedSize()
+                        }
                     }
-                }.foregroundStyle(palette.ink.opacity(0.83))
+                    // On narrow screens keep the clock faces aligned and prioritize the offset.
+                    if offsetDescription != nil, let offset {
+                        Text(TimeEngine.formatCityOffset(offset))
+                    } else {
+                        Text(role)
+                    }
+                }
+                .font(.footnote.weight(.semibold))
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .foregroundStyle(Color.readable(on: badge))
+                .background(Color(hex: badge), in: RoundedRectangle(cornerRadius: 9))
                 Color.clear.frame(height: 8).accessibilityHidden(true)
                 if clock.showAnalog {
                     Group {
                         if let zone { TripAnalogClock(date: date, zone: zone, size: 64) }
                         else { Color.clear.frame(width: 64, height: 64) }
-                    }.foregroundStyle(palette.accent(on: palette.scheme))
+                    }.frame(maxWidth: .infinity).foregroundStyle(palette.accent(on: palette.scheme))
                     Color.clear.frame(height: 8).accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 2) {
@@ -66,7 +82,7 @@ struct HomeClockPair: View {
                 .environment(\.colorScheme, palette.scheme)
                 .contentShape(Rectangle())
         }.buttonStyle(.plain)
-            .accessibilityLabel(([role, name, location, time, day] + [offsetDescription].compactMap { $0 }).filter { !$0.isEmpty }.joined(separator: ", "))
+            .accessibilityLabel(([comparing ? "Comparison" : "", role, name, location, time, day] + [offsetDescription].compactMap { $0 }).filter { !$0.isEmpty }.joined(separator: ", "))
             .accessibilityHint("Choose a city")
     }
 
@@ -82,6 +98,7 @@ struct HomeClockPair: View {
         var reading = AttributedString(value)
         if !clock.use24, let space = reading.characters.firstIndex(of: " ") {
             let period = reading.characters.index(after: space)
+            reading[period...].font = SwiftUI.Font.system(size: periodSize, weight: .medium, design: .rounded)
             reading[period...].foregroundColor = accent
         }
         return Text(reading)

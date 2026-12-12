@@ -3,6 +3,27 @@ import XCTest
 
 final class ItemAmountsTests: XCTestCase {
     private let us = Locale(identifier: "en_US")
+    @MainActor func testLateEditAfterDeletionCannotOverwriteNextPrice() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ConverterStore(preferences: defaults, cacheURL: FileManager.default.temporaryDirectory.appendingPathComponent(suite))
+        var deleted = ItemPrice(text: "23")
+        var retained = ItemPrice(text: "10", subtract: true)
+        store.multiplePriceItems = [deleted, retained]
+        XCTAssertEqual(store.removePrices(at: IndexSet([0, 99])), Set([deleted.id]))
+        deleted.text = "42"
+        store.updatePrice(deleted)
+        XCTAssertEqual(store.multiplePriceItems.map(\.text), ["10"])
+        retained.text = "20"
+        store.updatePrice(retained)
+        XCTAssertEqual(store.multiplePriceItems.first?.text, "20")
+        XCTAssertEqual(store.multiplePriceItems.first?.subtract, true)
+        _ = store.removePrices(at: IndexSet(integer: 0))
+        XCTAssertEqual(store.multiplePriceItems.map(\.text), [""])
+        XCTAssertNotEqual(store.multiplePriceItems.first?.id, retained.id)
+    }
+
     func testShoppingTotalAndConversion() {
         let total = ItemAmounts.total(["1500", "800", "2200"], locale: us)
         XCTAssertEqual(total, 4500)

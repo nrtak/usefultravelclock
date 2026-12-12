@@ -15,6 +15,7 @@ struct LiveTextCamera: View {
     @Environment(\.scenePhase) private var phase
     @State private var visible = false
     @State private var completedCaptureID: UUID?
+    var guidance = "Hold steady over the text"
     var covered = false
     var recognitionEnabled = true
     var onText: (String) -> Void
@@ -31,6 +32,15 @@ struct LiveTextCamera: View {
                 }, resetID: resetID, captureID: pendingCapture, onPhoto: { image in
                     completedCaptureID = captureID; onPhoto?(image)
                 })
+                .overlay(alignment: .top) {
+                    if recognitionEnabled && pendingCapture == nil {
+                        Text(guidance).font(.subheadline.weight(.medium))
+                            .foregroundStyle(.white).multilineTextAlignment(.center)
+                            .padding(.vertical, 6).padding(.horizontal, 12)
+                            .background(.black.opacity(0.74), in: RoundedRectangle(cornerRadius: 14))
+                            .padding(12).allowsHitTesting(false)
+                    }
+                }
             } else {
                 Color(.secondarySystemBackground).overlay {
                     Label("Camera paused", systemImage: "camera").foregroundStyle(.secondary)
@@ -58,7 +68,7 @@ private struct TripScannerController: UIViewControllerRepresentable {
     var onPhoto: ((UIImage) -> Void)? = nil
     func makeCoordinator() -> Coordinator { let coordinator = Coordinator(onText: onText, onError: onError); coordinator.recognitionEnabled = recognitionEnabled; return coordinator }
     func makeUIViewController(context: Context) -> DataScannerViewController {
-        let scanner = DataScannerViewController(recognizedDataTypes: [.text()], qualityLevel: .balanced, recognizesMultipleItems: true, isHighFrameRateTrackingEnabled: false, isPinchToZoomEnabled: true, isGuidanceEnabled: true, isHighlightingEnabled: true)
+        let scanner = DataScannerViewController(recognizedDataTypes: [.text()], qualityLevel: .balanced, recognizesMultipleItems: true, isHighFrameRateTrackingEnabled: false, isPinchToZoomEnabled: true, isGuidanceEnabled: false, isHighlightingEnabled: true)
         scanner.delegate = context.coordinator
         #if DEBUG
         if let image = LiveTextCamera.tutorialImage {

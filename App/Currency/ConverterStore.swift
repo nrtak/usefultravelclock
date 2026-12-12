@@ -106,6 +106,14 @@ final class ConverterStore: ObservableObject {
         return (usingBundledRates ? "Included rates · " : "Rates · ") + stamp + (stale ? " · Older rates" : "")
     }
 
+    var rateCheckStamp: String? {
+        guard let snapshot, !usingBundledRates, source != target else { return nil }
+        let date = snapshot.fetchedAt
+        return Calendar.current.isDateInToday(date)
+            ? date.formatted(date: .omitted, time: .shortened)
+            : date.formatted(date: .numeric, time: .omitted)
+    }
+
     var lastChecked: String? {
         guard let snapshot else { return nil }
         let formatter = DateFormatter()
@@ -138,8 +146,10 @@ final class ConverterStore: ObservableObject {
     func refresh(force: Bool = false) async {
         guard !Task.isCancelled, !isLoading else { return }
         if cacheWriteFailed { retrySavingRates() }
-        if !force, let snapshot, (0..<(12 * 3600)).contains(Date().timeIntervalSince(snapshot.fetchedAt)), !updateFailed { return }
-        if force { lastManualRefresh = nil }
+        if !force, let snapshot, !usingBundledRates, !updateFailed,
+           (0..<(12 * 3600)).contains(Date().timeIntervalSince(snapshot.fetchedAt)),
+           snapshot.multiplier(from: source, to: target) != nil { return }
+        lastManualRefresh = nil
         guard !isOffline() else { updateFailed = true; return }
         isLoading = true
         defer { isLoading = false }

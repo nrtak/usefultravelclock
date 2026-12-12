@@ -19,6 +19,24 @@ final class PriceRecognitionTests: XCTestCase {
         XCTAssertEqual(PriceRecognition.read("$30 - $5", currency: .named("USD")).map(\.value), [30])
     }
 
+    func testThreeDecimalPricesKeepMinorUnits() {
+        let kwd = Currency.named("KWD")
+        let prices = PriceRecognition.read("KWD 1.250\n2,750 KWD\nKWD 1,200.125\n1.200,125 KWD", currency: kwd)
+        XCTAssertEqual(prices.map(\.value), ["1.25", "2.75", "1200.125", "1200.125"].map { Decimal(string: $0)! })
+        XCTAssertEqual(PriceRecognition.read("1.250", currency: kwd, includeUnmarked: true).first?.value, Decimal(string: "1.25"))
+        XCTAssertEqual(PriceRecognition.read("USD 1,250", currency: .named("USD")).first?.value, 1250)
+    }
+
+    func testScannerRejectsConflictingCodesAndDoubleMarkedRefunds() {
+        for line in ["-$5 USD", "− USD 7.50 USD", "Price: 30 EUR", "Total 100 JPY", "Price 24 €", "EUR 13 USD", "€13 USD", "$12 CAD", "$1234567890123456789"] {
+            XCTAssertTrue(PriceRecognition.read(line, currency: .named("USD")).isEmpty, line)
+        }
+        XCTAssertEqual(PriceRecognition.read("$12 €13", currency: .named("USD")).map(\.value), [12])
+        XCTAssertEqual(PriceRecognition.read("12 USD 13 EUR", currency: .named("USD")).map(\.value), [12])
+        XCTAssertEqual(PriceRecognition.read("$20 all included", currency: .named("USD")).map(\.value), [20])
+        XCTAssertEqual(PriceRecognition.read("$20 USD and -$5 USD", currency: .named("USD")).map(\.value), [20])
+    }
+
     func testMultiplePricesAndFullWidthJapaneseValues() {
         XCTAssertEqual(PriceRecognition.read("￥２，９９０\n1200円\nJPY 500", currency: .named("JPY")).map(\.value), [2990,1200,500])
         XCTAssertEqual(PriceRecognition.read("$12.50 and $7.25", currency: .named("USD")).map(\.value), [Decimal(string:"12.50")!, Decimal(string:"7.25")!])

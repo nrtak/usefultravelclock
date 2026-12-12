@@ -7,41 +7,42 @@ struct TripSettingsView: View {
     @AppStorage("trip-home-color") private var home = "EAF4ED"
     @AppStorage("trip-destination-color") private var destination = "EAF1FC"
     @AppStorage("trip-currency-color") private var currency = "F3F3F3"
-    @State private var showingHomeLayout = false
     @AppStorage("trip-clock-home-sections") private var homeSections = HomeSection.defaults
+    private var palette: Binding<BoxTheme> {
+        Binding(get: {
+            BoxTheme.matching([home, destination, currency])
+        }, set: { theme in
+            home = theme.colors[0]
+            destination = theme.colors[1]
+            currency = theme.colors[2]
+        })
+    }
+
     var body: some View {
         NavigationStack {
             List {
-                Section("Privacy") {
-                    Toggle("Lock app", isOn: Binding(get: { appLock.enabled }, set: { value in Task { await appLock.setEnabled(value) } }))
-                        .disabled(appLock.authenticating)
-                    Text("Lock Timi Clock when it goes into the background. Unlock with Face ID, Touch ID or your passcode. Widgets remain visible.").font(.subheadline).foregroundStyle(.secondary)
-                    if !appLock.error.isEmpty { Text(appLock.error).font(.subheadline).foregroundStyle(.secondary) }
-                }
                 Section("Appearance") {
                     Picker("Theme", selection: $clock.theme) { ForEach(ThemeMode.allCases) { Text($0.rawValue.capitalized).tag($0) } }
-                    Text("Box theme").font(.subheadline).foregroundStyle(.secondary)
-                    ForEach(BoxTheme.allCases) { theme in
-                        let selected = home == theme.colors[0] && destination == theme.colors[1] && currency == theme.colors[2]
-                        Button {
-                            home = theme.colors[0]; destination = theme.colors[1]; currency = theme.colors[2]
-                        } label: {
-                            HStack {
-                                Text(theme.rawValue).foregroundStyle(.primary)
-                                Spacer()
-                                ForEach(Array(theme.colors.enumerated()), id: \.offset) { _, hex in
-                                    RoundedRectangle(cornerRadius: 5).fill(Color(hex: hex)).frame(width: 32, height: 24)
-                                        .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.secondary.opacity(0.4)))
+                    Picker(selection: palette) {
+                        ForEach(BoxTheme.allCases) { theme in
+                            Text(theme.rawValue).tag(theme)
+                        }
+                    } label: {
+                        HStack {
+                            Text("Color palette")
+                            HStack(spacing: 3) {
+                                ForEach(Array(palette.wrappedValue.colors.enumerated()), id: \.offset) { _, hex in
+                                    Circle().fill(Color(hex: hex)).frame(width: 14, height: 14)
+                                        .overlay(Circle().stroke(Color.secondary.opacity(0.35)))
                                 }
-                                Image(systemName: selected ? "checkmark.circle.fill" : "circle").frame(width: 22)
-                            }
-                        }.accessibilityLabel(theme.rawValue + " box theme")
-                            .accessibilityAddTraits(selected ? .isSelected : [])
-                    }
+                            }.accessibilityHidden(true)
+                        }
+                    }.pickerStyle(.menu)
                 }
                 Section("Navigation") {
-                    Button { showingHomeLayout = true } label: { Label("Home layout", systemImage: "rectangle.3.group") }
-
+                    NavigationLink { HomeLayoutList(savedSections: $homeSections) } label: {
+                        Label("Home layout", systemImage: "rectangle.3.group")
+                    }
                     NavigationLink { DashboardTabSettings() } label: { Label("Bottom tabs", systemImage: "square.grid.2x2") }
                 }
                 Section("Clock settings") {
@@ -59,6 +60,16 @@ struct TripSettingsView: View {
                         }
                     }
                 }
+                Section {
+                    Toggle("Lock app", isOn: Binding(get: { appLock.enabled }, set: { value in
+                        Task { await appLock.setEnabled(value) }
+                    })).disabled(appLock.authenticating)
+                    if !appLock.error.isEmpty { Text(appLock.error).foregroundStyle(.secondary) }
+                } header: {
+                    Text("Privacy")
+                } footer: {
+                    Text("Require Face ID, Touch ID or your passcode when you return. Widgets stay visible.")
+                }
                 Section("Guide & information") {
                     NavigationLink { TripGettingStartedView() } label: { Label("App guide", systemImage: "questionmark.circle") }
                     NavigationLink { TripPrivacySupportView() } label: { Label("Privacy & support", systemImage: "hand.raised") }
@@ -68,13 +79,13 @@ struct TripSettingsView: View {
                 }
             }.navigationTitle("Settings")
             .toolbar { ToolbarItem(placement: .confirmationAction) { TripNavigationButton(title: "Done") { dismiss() } }.tripToolbarBackground() }
-            .sheet(isPresented: $showingHomeLayout) { HomeCustomizationView(savedSections: $homeSections) }
             .onAppear {
-                if !BoxTheme.allCases.contains(where: { $0.colors == [home, destination, currency] }) { home = "EAF4ED"; destination = "EAF1FC"; currency = "F3F3F3" }
+                if [home, destination, currency] == BoxTheme.legacyCoastal {
+                    palette.wrappedValue = .coastal
+                }
             }
         }
     }
-    private func color(_ value: Binding<String>) -> Binding<Color> { Binding(get: { Color(hex: value.wrappedValue) }, set: { color in var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0; UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a); value.wrappedValue = String(format: "%02X%02X%02X", Int(r*255), Int(g*255), Int(b*255)) }) }
 }
 extension Color {
     init(hex: String) { let value = UInt32(hex, radix: 16) ?? 0xF3F3F3; self.init(red: Double((value >> 16) & 255)/255, green: Double((value >> 8) & 255)/255, blue: Double(value & 255)/255) }
@@ -96,10 +107,16 @@ extension Color {
 enum BoxTheme: String, CaseIterable, Identifiable {
     case standard = "Standard", coastal = "Coastal", warm = "Warm", outline = "Outline"
     var id: String { rawValue }
+    static let legacyCoastal = ["E4F4F2", "E8EDFA", "F3F5F7"]
+    static func matching(_ colors: [String]) -> Self {
+        if colors == legacyCoastal { return .coastal }
+        return allCases.first { $0.colors == colors } ?? .standard
+    }
+
     var colors: [String] {
         switch self {
         case .standard: return ["EAF4ED", "EAF1FC", "F3F3F3"]
-        case .coastal: return ["E4F4F2", "E8EDFA", "F3F5F7"]
+        case .coastal: return ["92E0D6", "AFCBFF", "DAF0F9"]
         case .warm: return ["FFF3DB", "F4EAF7", "F5F2EE"]
         case .outline: return ["FFFFFF", "FFFFFF", "FFFFFF"]
         }

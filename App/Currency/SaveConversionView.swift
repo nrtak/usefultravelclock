@@ -70,11 +70,17 @@ struct SaveConversionView: View {
                 let revision = UUID(); photoLoadID = revision
                 guard let selectedPhoto else { loadingPhoto = false; return }
                 loadingPhoto = true
-                defer { if photoLoadID == revision { loadingPhoto = false } }
+                defer {
+                    if photoLoadID == revision {
+                        loadingPhoto = false
+                        // Reappearing after taking a picture must not re-import the previous library photo.
+                        if self.selectedPhoto == selectedPhoto { self.selectedPhoto = nil }
+                    }
+                }
                 do {
                     guard let data = try await selectedPhoto.loadTransferable(type: Data.self) else { throw CocoaError(.fileReadCorruptFile) }
                     let encoded = await ConversionPhoto.preparedJPEG(from: data)
-                    guard !Task.isCancelled, photoLoadID == revision, !didSave else { return }
+                    guard !Task.isCancelled, photoLoadID == revision, self.selectedPhoto == selectedPhoto, !didSave else { return }
                     guard let encoded else { throw CocoaError(.fileReadCorruptFile) }
                     photo = encoded
                 } catch {
@@ -102,8 +108,8 @@ struct SaveConversionView: View {
         let allowed: Bool
         if status == .notDetermined { allowed = await AVCaptureDevice.requestAccess(for: .video) }
         else { allowed = status == .authorized }
-        guard visible, !saving, !didSave else { return }
-        if allowed { showsCamera = true }
+        guard visible, !saving, !didSave, !loadingPhoto else { return }
+        if allowed { selectedPhoto = nil; showsCamera = true }
         else { error = "Camera access is disabled. Enable it for Timi Clock in Settings, or choose a photo from Photos." }
     }
 

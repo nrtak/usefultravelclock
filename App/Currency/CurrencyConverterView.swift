@@ -5,6 +5,7 @@ private enum PickerSide: String, Identifiable { case source, target; var id: Str
 
 struct CurrencyConverterView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var scheme
     @ObservedObject var store: ConverterStore
     @ObservedObject var saved: SavedConversions
     var onBack: (() -> Void)? = nil
@@ -24,39 +25,40 @@ struct CurrencyConverterView: View {
         NavigationStack {
             GeometryReader { geometry in
                 ScrollView {
-                VStack(spacing: 8) {
-                        VStack(spacing: 6) {
-                            HStack {
-                                TripSectionLabel(title: "Currency", symbol: "banknote")
-                                Spacer()
-                                Button { editingSide = nil; store.swap() } label: {
-                                    Image(systemName: "arrow.up.arrow.down").font(.title3).frame(width: 44, height: 44)
-                                }.buttonStyle(.plain).accessibilityLabel("Swap currencies")
-                            }
+                    VStack(spacing: 14) {
+                        VStack(spacing: 4) {
                             amountCard(source: true)
+                            Button {
+                                editingSide = nil
+                                store.swap()
+                            } label: {
+                                Label("Swap", systemImage: "arrow.up.arrow.down")
+                                    .font(.subheadline.weight(.semibold))
+                                    .frame(minHeight: 44).padding(.horizontal, 10)
+                                    .contentShape(Rectangle())
+                            }.accessibilityLabel("Swap currencies")
                             amountCard(source: false)
                             rateDetails
                         }.tripPanel().id("amounts")
 
                         if !editing {
                             (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))) {
-                                featureTile("Add multiple prices", detail: "Convert their total.", icon: "list.bullet.rectangle") { showsItems = true }
-                                featureTile("Live camera / photo", detail: "Read and convert prices.", icon: "camera.viewfinder") { showsPhotoPrices = true }
-                            }.frame(minHeight: geometry.size.height < 600 ? 64 : 80)
+                                featureTile("Add prices", detail: "Convert their total.", icon: "list.bullet.rectangle") { showsItems = true }
+                                featureTile("Scan prices", detail: "Use the camera or a photo.", icon: "camera.viewfinder") { showsPhotoPrices = true }
+                            }
+                            .frame(minHeight: typeSize.isAccessibilitySize ? nil : min(132, geometry.size.height * 0.19))
+                            .fixedSize(horizontal: false, vertical: true)
                             saveButtons
                             SavedConversionNotice(saved: saved) { showsSaved = true }
-                            VStack(spacing: 0) {
-                                Text("Rates: Frankfurter · Bank rates may differ.")
-                                    .font(.footnote).foregroundStyle(.secondary)
-                                    .frame(maxWidth: .infinity).multilineTextAlignment(.center)
-                            }
+                            Text("Rates by Frankfurter · Bank rates may differ.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity).multilineTextAlignment(.center)
                         }
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                .frame(maxWidth: .infinity, minHeight: geometry.size.height, alignment: .top)
+                    }
+                    .padding(12)
                 }.scrollDismissesKeyboard(.interactively).scrollBounceBehavior(.basedOnSize)
             }
+            .background(Color(.systemGroupedBackground))
             .navigationTitle("Currency")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -76,7 +78,9 @@ struct CurrencyConverterView: View {
                         TripNavigationButton(title: "Done") { editingSide = nil }
                     }.tripToolbarBackground()
                 }
-                ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { editingSide = nil } }
+                if editing {
+                    ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { editingSide = nil } }
+                }
             }
             .sheet(item: $picker) { side in CurrencyPicker(selectedCode: side == .source ? store.source : store.target, title: side == .source ? "Convert from" : "Convert to", select: { code in
                 if side == .source { store.source = code } else { store.target = code }; picker = nil
@@ -86,6 +90,14 @@ struct CurrencyConverterView: View {
             .sheet(item: $draft) { entry in SaveConversionView(draft: entry, saved: saved) }
             .sheet(isPresented: $showsSaved) { SavedConversionsView(saved: saved) }
             .task { await store.refresh() }
+            .onChange(of: store.source + "/" + store.target) { _, _ in
+                if store.source != store.target, store.snapshot?.multiplier(from: store.source, to: store.target) == nil {
+                    Task { await store.refresh() }
+                }
+            }
+            .onChange(of: store.amount) { _, _ in copiedAmount = false }
+            .onChange(of: store.target) { _, _ in copiedAmount = false }
+            .onChange(of: store.source) { _, _ in copiedAmount = false }
             .task(id: copiedAmount) {
                 if copiedAmount {
                     try? await Task.sleep(nanoseconds: 2_000_000_000)
@@ -99,10 +111,10 @@ struct CurrencyConverterView: View {
     private func featureTile(_ title: String, detail: String, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 4) {
-                TripFeatureIcon(symbol: icon, color: icon == "camera.viewfinder" ? .teal : .blue, size: 40)
+                TripFeatureIcon(symbol: icon, color: icon == "camera.viewfinder" ? .indigo : .sapphire, size: 40)
                 Text(title).font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.9)
-            }.padding(8).frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background { TripCardBackground(accent: icon == "camera.viewfinder" ? .teal : .blue, cornerRadius: 16) }
+            }.padding(12).frame(maxWidth: .infinity, minHeight: typeSize.isAccessibilitySize ? 80 : 112, maxHeight: .infinity)
+                .background { TripCardBackground(accent: icon == "camera.viewfinder" ? .indigo : .sapphire, cornerRadius: 16) }
         }.buttonStyle(.plain).frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityHint(Text(detail))
     }
@@ -129,7 +141,7 @@ struct CurrencyConverterView: View {
                         copiedAmount = true
                     } label: {
                         Image(systemName: copiedAmount ? "checkmark" : "doc.on.doc")
-                            .font(.subheadline).foregroundStyle(.blue).frame(width: 44, height: 44)
+                            .font(.subheadline).foregroundStyle(Color.sapphire).frame(width: 44, height: 44)
                     }.buttonStyle(.plain).disabled(store.value(for: code) == nil)
                         .accessibilityLabel(copiedAmount ? "Amount copied" : "Copy converted amount")
                 }
@@ -137,36 +149,46 @@ struct CurrencyConverterView: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(8)
-        .foregroundStyle(Color.readable(on: boxColor))
-        .background(Color(hex: boxColor),
+        .padding(12)
+        .background(scheme == .dark ? Color(hex: boxColor).opacity(0.11) : Color(hex: boxColor),
                     in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12)
-            .stroke(Color.secondary.opacity(0.2), lineWidth: 1))
-        .environment(\.colorScheme, Color.surfaceScheme(on: boxColor))
+            .stroke(Color.secondary.opacity(0.12), lineWidth: 1))
     }
 
     private var rateDetails: some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 3) {
-                if !store.amount.isEmpty { Text(store.detail) }
-                if let checked = store.lastChecked { TripRefreshStamp(success: store.lastManualRefresh, fallback: checked) }
-                TripRateStatus(store: store)
-            }.font(.footnote).foregroundStyle(.secondary)
-            Spacer(minLength: 0)
-            Button("Clear") { store.edit("", side: editingSide ?? store.inputSide) }
-                .font(.subheadline).frame(minHeight: 44).accessibilityLabel("Clear amount")
-            Button { Task { await store.refresh(force: true) } } label: {
-                Group {
-                    if store.isLoading { ProgressView() }
-                    else { Image(systemName: "arrow.clockwise") }
-                }.frame(width: 44, height: 44)
-            }.disabled(store.isLoading).accessibilityLabel("Refresh rates")
-        }
+        let quote = store.snapshot?.unitRate(from: store.source, to: store.target)
+        return VStack(alignment: .leading, spacing: 4) {
+            (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 6))) {
+                Text(quote ?? store.rateDetail)
+                    .font(.subheadline.weight(.semibold)).monospacedDigit()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 8) {
+                    Button("Clear") { store.edit("", side: editingSide ?? store.inputSide) }
+                        .frame(minHeight: 44).accessibilityLabel("Clear amount")
+                    if store.source != store.target {
+                        Button { Task { await store.refresh(force: true) } } label: {
+                            Group {
+                                if store.isLoading { ProgressView() }
+                                else { Image(systemName: "arrow.clockwise") }
+                            }.frame(width: 44, height: 44)
+                        }.disabled(store.isLoading).accessibilityLabel("Refresh rates")
+                    }
+                }.font(.subheadline)
+            }
+            if !store.amount.isEmpty && Amount.parse(store.amount) == nil {
+                Text("Check the amount and decimal separator.").foregroundStyle(.red)
+            }
+            if quote != nil {
+                TripRefreshStamp(success: store.lastManualRefresh, detail: store.rateDetail, checked: store.rateCheckStamp)
+                    .accessibilityHint(store.lastChecked ?? "")
+            }
+            TripRateStatus(store: store)
+        }.font(.footnote).foregroundStyle(.secondary).padding(.top, 4)
     }
 
     private var saveButtons: some View {
-        HStack(spacing: 10) {
+        (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))) {
             Button { draft = store.savedDraft() } label: {
                 Label("Save conversion", systemImage: "bookmark")
                     .frame(maxWidth: .infinity, minHeight: 32)
@@ -203,7 +225,7 @@ struct CurrencyConverterView: View {
                             }.frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).padding(8)
                                 .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
                                 .overlay(RoundedRectangle(cornerRadius: 8)
-                                    .stroke(store.target == code ? Color.blue : Color.clear, lineWidth: 1.5))
+                                    .stroke(store.target == code ? Color.sapphire : Color.clear, lineWidth: 1.5))
                         }.buttonStyle(.plain)
                             .accessibilityLabel("Convert to \(Currency.named(code).name), \(store.result(for: code)) \(code)")
                             .accessibilityAddTraits(store.target == code ? [.isSelected] : [])
@@ -222,13 +244,13 @@ struct CurrencyConverterView: View {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(side == .source ? "From" : "To").font(.subheadline).foregroundStyle(.secondary)
                         (Text(code).fontWeight(.semibold) + Text(" (\(Currency.named(code).name))"))
-                            .font(.headline).lineLimit(1).minimumScaleFactor(0.9)
+                            .font(.headline).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "magnifyingglass")
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(.blue)
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Color.sapphire)
                     .padding(.horizontal, 10).frame(minHeight: 44)
-                    .background(Color.blue.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+                    .background(Color.sapphire.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
             }.foregroundStyle(.primary).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel("\(side == .source ? "From" : "To"): \(Currency.named(code).name), \(Currency.named(code).countryLabel). Change currency")

@@ -129,6 +129,11 @@ final class UsefulTravelClockStore: ObservableObject {
         nicknames = self.defaults.dictionary(forKey: "city-nicknames") as? [String: String] ?? [:]
         var seen = Set<String>()
         let knownIDs = Set(allCities.map(\.id))
+        if !knownIDs.contains(homeCityID) {
+            // A removed city cannot be offered by the picker. Use the same fallback as the widget.
+            homeMode = .automatic
+            homeCityID = defaultCityIDs.first ?? "nyc"
+        }
         cityIDs = Array(cityIDs.filter { knownIDs.contains($0) && seen.insert($0).inserted }.prefix(Self.maxCities))
         lastEditState = editState
     }
@@ -261,7 +266,7 @@ final class UsefulTravelClockStore: ObservableObject {
     }
 
     var homeTimeZoneID: String {
-        homeMode == .automatic ? deviceTimeZoneID : (homeCity?.timeZoneID ?? "UTC")
+        homeMode == .automatic ? deviceTimeZoneID : (homeCity?.timeZoneID ?? deviceTimeZoneID)
     }
 
     func displayDate(from now: Date) -> Date {

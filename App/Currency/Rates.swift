@@ -41,11 +41,29 @@ struct RateSnapshot: Codable {
             .max { $0.date < $1.date }
     }
 
+    private func unitsPerDollar(_ code: String) -> Decimal? {
+        code == "USD" ? 1 : row(code)?.rate
+    }
+
     func multiplier(from: String, to: String) -> Decimal? {
         if from == to { return 1 }
-        guard let a: Decimal = from == "USD" ? 1 : row(from)?.rate,
-              let b: Decimal = to == "USD" ? 1 : row(to)?.rate else { return nil }
+        guard let a = unitsPerDollar(from), let b = unitsPerDollar(to) else { return nil }
         return b / a
+    }
+
+    // Quote the larger unit so small values (e.g. won in dollars) stay legible.
+    func unitRate(from source: String, to target: String, locale: Locale = .current) -> String? {
+        guard source != target, let a = unitsPerDollar(source), let b = unitsPerDollar(target) else { return nil }
+        // Divide only once, even when reversed, so swapping cannot change rounding.
+        let reverse = a > b
+        let formatter = NumberFormatter()
+        formatter.locale = locale
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = true
+        formatter.maximumFractionDigits = 4
+        let value = reverse ? a / b : b / a
+        guard let formatted = formatter.string(from: NSDecimalNumber(decimal: value)) else { return nil }
+        return "1 \(reverse ? target : source) ≈ \(formatted) \(reverse ? source : target)"
     }
 
     func dates(from: String, to: String) -> [String] {

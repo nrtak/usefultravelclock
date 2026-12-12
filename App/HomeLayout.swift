@@ -23,46 +23,54 @@ struct HomeCustomizationView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.dynamicTypeSize) private var typeSize
-    private var sections: [HomeSection] { HomeSection.decode(savedSections) }
     var body: some View {
         NavigationStack {
-            List {
-                Section("Shown on Home") {
-                    ForEach(sections) { section in
-                        Label(section.title, systemImage: section.symbol)
-                    }
-                    .onMove { from, to in
-                        var items = sections
-                        items.move(fromOffsets: from, toOffset: to)
-                        savedSections = HomeSection.encode(items)
-                    }
-                    .onDelete { offsets in
-                        var items = sections
-                        items.remove(atOffsets: offsets)
-                        savedSections = HomeSection.encode(items)
-                    }
-                }
-                let hidden = HomeSection.allCases.filter { !sections.contains($0) }
-                if !hidden.isEmpty {
-                    Section("Add to Home") {
-                        ForEach(hidden) { section in
-                            Button { savedSections = HomeSection.encode(sections + [section]) } label: {
-                                Label(section.title, systemImage: "plus.circle")
-                            }
-                        }
-                    }
-                }
-            }
+            HomeLayoutList(savedSections: $savedSections)
             .scrollContentBackground(.hidden)
-            .navigationTitle("Customize Home").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { EditButton() }
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { TripNavigationButton(title: "Done") { dismiss() } }.tripToolbarBackground()
             }
         }
         .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
         .presentationDragIndicator(.visible)
         .modifier(HomeCustomizationSurface(reduceTransparency: reduceTransparency))
+    }
+}
+
+struct HomeLayoutList: View {
+    @Binding var savedSections: String
+    private var sections: [HomeSection] { HomeSection.decode(savedSections) }
+
+    var body: some View {
+        List {
+            Section("Shown on Home") {
+                ForEach(sections) { section in
+                    Label(section.title, systemImage: section.symbol)
+                }
+                .onMove { from, to in
+                    var items = sections
+                    items.move(fromOffsets: from, toOffset: to)
+                    savedSections = HomeSection.encode(items)
+                }
+                .onDelete { offsets in
+                    var items = sections
+                    items.remove(atOffsets: offsets)
+                    savedSections = HomeSection.encode(items)
+                }
+            }
+            let hidden = HomeSection.allCases.filter { !sections.contains($0) }
+            if !hidden.isEmpty {
+                Section("Add to Home") {
+                    ForEach(hidden) { section in
+                        Button { savedSections = HomeSection.encode(sections + [section]) } label: {
+                            Label(section.title, systemImage: "plus.circle")
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Home layout").navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .primaryAction) { EditButton() } }
     }
 }
 
