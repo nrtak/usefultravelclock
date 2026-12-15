@@ -34,8 +34,8 @@ final class HomeLayoutTests: XCTestCase {
     @MainActor func testCameraControlsFitNarrowCardsInDarkMode() {
         for size in [DynamicTypeSize.large, .xxLarge, .accessibility5] {
             let controls = VStack {
-                CaptureModeBar(selection: .text, includesText: true) { _ in }
-                CaptureModeBar(selection: .photo) { _ in }
+                TripModeBar(modes: TranslationMode.allCases, selection: .text) { _ in }
+                TripModeBar(modes: CurrencyMode.allCases, selection: .prices) { _ in }
                 ScanActions(paused: false, busy: false, togglePause: {}, restart: {})
             }.environment(\.dynamicTypeSize, size).environment(\.colorScheme, .dark)
             let controller = UIHostingController(rootView: controls)
@@ -43,6 +43,13 @@ final class HomeLayoutTests: XCTestCase {
             XCTAssertLessThanOrEqual(measured.width, 273)
             XCTAssertGreaterThanOrEqual(measured.height, 120)
         }
+    }
+
+    func testCitySymbolsRespectTheLocalDateAcrossMidnight() {
+        let instant = Date(timeIntervalSince1970: 0)
+        XCTAssertEqual(HomeClockPalette.symbol(at: instant, zone: "Etc/UTC"), "moon")
+        XCTAssertEqual(HomeClockPalette.symbol(at: instant, zone: "Asia/Tokyo"), "sun.max")
+        XCTAssertEqual(HomeClockPalette.symbol(at: instant, zone: "America/Los_Angeles"), "sunset")
     }
 
     @MainActor func testClockPairFitsNarrowWidthsAtLargerTextSizes() throws {

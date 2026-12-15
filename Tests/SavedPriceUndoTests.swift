@@ -3,6 +3,31 @@ import XCTest
 
 final class SavedPriceUndoTests: XCTestCase {
     @MainActor
+    func testDeletingFilteredConversionKeepsNonmatchingEntriesAndSupportsUndo() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = SavedConversions(directory: folder)
+        func entry(_ note: String) -> SavedConversion {
+            SavedConversion(id: UUID(), savedAt: Date(), source: "JPY", target: "USD", amount: 100,
+                            multiplier: 0.01, convertedAmount: 1, rateDates: [], ratesCheckedAt: nil,
+                            note: note, photoFilename: nil)
+        }
+        let tea = entry("Tea at the station"), ticket = entry("Train ticket")
+        try store.save(tea, photo: nil)
+        try store.save(ticket, photo: nil)
+        XCTAssertTrue(tea.matches(" jpy "))
+        XCTAssertTrue(tea.matches("USD"))
+        XCTAssertTrue(tea.matches("  "))
+        let matches = store.items.filter { $0.matches(" STATION ") }
+        XCTAssertEqual(matches.map(\.id), [tea.id])
+        store.remove(id: try XCTUnwrap(matches.first).id)
+        store.remove(id: tea.id)
+        XCTAssertEqual(store.items.map(\.id), [ticket.id])
+        store.undoDelete()
+        XCTAssertEqual(store.items.map(\.id), [ticket.id, tea.id])
+    }
+
+    @MainActor
     func testFailedUndoLeavesPhotoRecoverableForRetry() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }

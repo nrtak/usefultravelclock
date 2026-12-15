@@ -456,6 +456,29 @@ final class CurrencyTests: XCTestCase {
     }
 
     @MainActor
+    func testRecentlyFetchedCacheWithOneStaleLegRetries() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let cache = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: cache) }
+        let now = Date()
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate]
+        let today = formatter.string(from: now)
+        let old = formatter.string(from: now.addingTimeInterval(-10 * 86400))
+        let eur = Rate(date: today, base: "USD", quote: "EUR", rate: 0.8)
+        let partial = RateSnapshot(fetchedAt: now, rows: [eur, Rate(date: old, base: "USD", quote: "JPY", rate: 120)])
+        let fresh = RateSnapshot(fetchedAt: now, rows: [eur, Rate(date: today, base: "USD", quote: "JPY", rate: 160)])
+        try JSONEncoder().encode(partial).write(to: cache)
+        let store = ConverterStore(preferences: defaults, cacheURL: cache, service: StubService(snapshot: fresh), isOffline: { false })
+        store.source = "EUR"
+        store.target = "JPY"
+        XCTAssertEqual(store.snapshot?.multiplier(from: "EUR", to: "JPY"), 150)
+        await store.refresh()
+        XCTAssertEqual(store.snapshot?.multiplier(from: "EUR", to: "JPY"), 200)
+    }
+
+    @MainActor
     func testPartialUpdatePreservesOriginalDate() async throws {
         let suite = "SimpleCurrencyTests-\(UUID().uuidString)"
         let preferences = UserDefaults(suiteName: suite)!

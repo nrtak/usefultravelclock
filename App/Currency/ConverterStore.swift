@@ -146,9 +146,11 @@ final class ConverterStore: ObservableObject {
     func refresh(force: Bool = false) async {
         guard !Task.isCancelled, !isLoading else { return }
         if cacheWriteFailed { retrySavingRates() }
+        // A partial provider response can leave one leg older than the cache file.
+        let now = Date()
         if !force, let snapshot, !usingBundledRates, !updateFailed,
-           (0..<(12 * 3600)).contains(Date().timeIntervalSince(snapshot.fetchedAt)),
-           snapshot.multiplier(from: source, to: target) != nil { return }
+           (0..<(12 * 3600)).contains(now.timeIntervalSince(snapshot.fetchedAt)),
+           !snapshot.needsRefresh(from: source, to: target, now: now) { return }
         lastManualRefresh = nil
         guard !isOffline() else { updateFailed = true; return }
         isLoading = true

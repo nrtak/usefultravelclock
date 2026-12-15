@@ -124,44 +124,24 @@ struct SaveConversionView: View {
     }
 }
 
-struct SavedConversionsView: View {
-    @ObservedObject var saved: SavedConversions
-    @Environment(\.dismiss) private var dismiss
+struct SavedConversionRow: View {
+    let item: SavedConversion
+    let photoURL: URL?
+
     var body: some View {
-        NavigationStack {
-            Group {
-                if let error = saved.loadError { ContentUnavailableView("Saved items unavailable", systemImage: "exclamationmark.triangle", description: Text(error)) }
-                else if saved.items.isEmpty { ContentUnavailableView("No saved conversions", systemImage: "bookmark", description: Text("Save a conversion with a note or photo to remember something you found.")) }
-                else {
-                    List { ForEach(saved.items) { item in
-                        NavigationLink {
-                            SavedConversionDetail(item: item, photoURL: saved.photoURL(for: item))
-                        } label: {
-                            HStack(spacing: 12) {
-                                if let url = saved.photoURL(for: item) {
-                                    TripPhotoThumbnail(id: "price-" + item.id.uuidString, url: url, size: 60)
-                                }
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text(item.summary).font(.subheadline.weight(.semibold))
-                                    if !item.note.isEmpty { Text(item.note).font(.subheadline).lineLimit(2) }
-                                    Text(item.savedAt, format: .dateTime.month().day().year()).font(.subheadline).foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                    }.onDelete { saved.remove(at: $0) }
-                    }
+        NavigationLink {
+            SavedConversionDetail(item: item, photoURL: photoURL)
+        } label: {
+            HStack(spacing: 12) {
+                if let url = photoURL {
+                    TripPhotoThumbnail(id: "price-" + item.id.uuidString, url: url, size: 60)
                 }
-            }.safeAreaInset(edge: .bottom) {
-                if saved.canUndo || saved.actionError != nil {
-                    VStack(alignment: .leading) {
-                        if let error = saved.actionError { Text(error).font(.subheadline).foregroundStyle(.red) }
-                        if saved.canUndo {
-                            HStack { Text("Conversion deleted").font(.subheadline); Spacer(); Button("Undo") { saved.undoDelete() }.tripButtonStyle() }
-                        }
-                    }.padding().background(Color(.secondarySystemBackground))
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(item.summary).font(.subheadline.weight(.semibold))
+                    if !item.note.isEmpty { Text(item.note).font(.subheadline).lineLimit(2) }
+                    Text(item.savedAt, format: .dateTime.month().day().year()).font(.subheadline).foregroundStyle(.secondary)
                 }
-            }.navigationTitle("Saved conversions")
-                .toolbar { ToolbarItem(placement: .confirmationAction) { TripNavigationButton(title: "Done") { dismiss() } }.tripToolbarBackground() }
+            }
         }
     }
 }

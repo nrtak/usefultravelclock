@@ -161,9 +161,11 @@ struct TripAnalogClock: View {
         let hour = Double((components.hour ?? 0) % 12)
         ZStack {
             Circle().stroke(Color.primary.opacity(0.28), lineWidth: 1)
-            ForEach(0..<4) { mark in
-                Capsule().frame(width: 1, height: max(2, size / 18)).offset(y: -size * 0.42)
-                    .rotationEffect(.degrees(Double(mark) * 90)).foregroundStyle(.secondary)
+            ForEach(0..<12) { mark in
+                let major = mark.isMultiple(of: 3)
+                Capsule().frame(width: major ? 1.5 : 1, height: size * (major ? 0.08 : 0.045))
+                    .offset(y: -size * 0.42)
+                    .rotationEffect(.degrees(Double(mark) * 30)).opacity(major ? 0.75 : 0.45)
             }
             Capsule().frame(width: max(1.5, size / 27), height: size * 16 / 54).offset(y: -size * 8 / 54).rotationEffect(.degrees(hour * 30 + minute / 2))
             Capsule().frame(width: max(1, size / 36), height: size * 23 / 54).offset(y: -size * 11.5 / 54).rotationEffect(.degrees(minute * 6))
@@ -205,19 +207,34 @@ struct TripNavigationButton: View {
 }
 
 // Buttons allow the selected Photo segment to open the picker again.
-struct CaptureModeBar: View {
-    enum Mode: String, CaseIterable {
-        case text = "Text", live = "Live camera", photo = "Photo"
-    }
+enum TranslationMode: String, CaseIterable {
+    case text = "Text", live = "Camera", photo = "Photo"
+}
+
+struct TripModeBar<Mode: Hashable & RawRepresentable>: View where Mode.RawValue == String {
+    let modes: [Mode]
     let selection: Mode
-    var includesText = false
     let select: (Mode) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let stacked = typeSize >= .xxLarge
-        let modes = Mode.allCases.filter { includesText || $0 != .text }
-        (stacked ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))) {
+        if typeSize >= .xxLarge {
+            // Keep content and the keyboard reachable at large text sizes.
+            Menu {
+                ForEach(modes, id: \.self) { mode in
+                    Button(mode.rawValue) { select(mode) }
+                }
+            } label: {
+                Label(selection.rawValue, systemImage: "chevron.up.chevron.down")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+        } else {
+            segments
+        }
+    }
+
+    private var segments: some View {
+        HStack(spacing: 2) {
             ForEach(modes, id: \.self) { mode in
                 let selected = selection == mode
                 Button { select(mode) } label: {
@@ -228,16 +245,15 @@ struct CaptureModeBar: View {
                         .foregroundStyle(selected ? Color.sapphire : Color.primary)
                         .background {
                             if selected {
-                                RoundedRectangle(cornerRadius: 11).fill(Color(.secondarySystemGroupedBackground))
+                                Capsule().fill(Color(.secondarySystemGroupedBackground))
                                     .shadow(color: .black.opacity(0.10), radius: 2, y: 1)
                             }
                         }
                         .contentShape(Rectangle())
                 }.buttonStyle(.plain)
                     .accessibilityAddTraits(selected ? .isSelected : [])
-                    .accessibilityHint(mode == .photo ? "Choose a photo" : "")
             }
-        }.padding(3).background(Color.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 14))
+        }.padding(3).background(Color.primary.opacity(0.065), in: Capsule())
     }
 }
 

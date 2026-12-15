@@ -14,6 +14,12 @@ struct SavedConversion: Codable, Identifiable, Equatable {
     var note: String
     var photoFilename: String?
 
+    func matches(_ query: String) -> Bool {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return term.isEmpty || [note, summary, Currency.named(source).name, Currency.named(target).name]
+            .contains { $0.localizedStandardContains(term) }
+    }
+
     var summary: String {
         "\(Amount.format(amount, currency: .named(source))) \(source) → \(Amount.format(convertedAmount, currency: .named(target))) \(target)"
     }
@@ -47,6 +53,12 @@ final class SavedConversions: ObservableObject {
     func photoURL(for item: SavedConversion) -> URL? {
         guard let name = item.photoFilename, name == "\(item.id.uuidString).jpg" else { return nil }
         return directory.appendingPathComponent(name)
+    }
+
+    // Search results have different indices from the stored list.
+    func remove(id: UUID) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        remove(at: IndexSet(integer: index))
     }
 
     func remove(at offsets: IndexSet) {

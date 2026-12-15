@@ -60,14 +60,29 @@ final class TutorialCaptureTests: XCTestCase {
         }
         try await screen("00-home", dashboard(tab: 0))
         try await screen("01-currency", dashboard(tab: 1))
-        try await screen("02-multiple", ItemConversionView(store: converter))
+        func currencyScreen<Content: View>(_ mode: CurrencyMode, @ViewBuilder content: () -> Content) -> some View {
+            NavigationStack {
+                VStack(spacing: 0) {
+                    TripModeBar(modes: CurrencyMode.allCases, selection: mode) { _ in }
+                        .padding(.horizontal, 12).padding(.top, 8)
+                    content()
+                }.navigationTitle("Currency").navigationBarTitleDisplayMode(.inline)
+            }
+        }
+        try await screen("02-multiple", currencyScreen(.prices) {
+            ItemConversionView(store: converter, active: true) {}
+        })
         LiveTextCamera.tutorialImage = UIImage(data: menu)
-        try await screen("03-camera", NavigationStack { PriceImageView(tutorialStore: converter, saved: saved, photo: menu, held: false).toolbar { ToolbarItem(placement: .confirmationAction) { Text("Done").foregroundStyle(.blue) } } })
-        try await screen("04-prices", NavigationStack { PriceImageView(tutorialStore: converter, saved: saved, photo: menu, held: true) }, bottom: true)
+        try await screen("03-camera", currencyScreen(.scan) {
+            PriceImageView(tutorialStore: converter, saved: saved, photo: menu, held: false)
+        })
+        try await screen("04-prices", currencyScreen(.scan) {
+            PriceImageView(tutorialStore: converter, saved: saved, photo: menu, held: true)
+        }, bottom: true)
         LiveTextCamera.tutorialImage = nil
         try await screen("05-save", SaveConversionView(tutorialDraft: draft, photo: menu, saved: saved))
         try await screen("05-save-note", SaveConversionView(tutorialDraft: draft, photo: menu, saved: saved), bottom: true)
-        try await screen("06-saved", SavedConversionsView(saved: saved))
+        try await screen("06-saved", SavedItemsView(saved: saved))
         try await screen("06-saved-detail", TutorialSavedViews.detail(savedItem, photoURL: saved.photoURL(for: savedItem)))
         try await screen("08-world-now", dashboard(tab: 2))
         try await screen("08-world-compare", dashboard(tab: 2, shift: 3))

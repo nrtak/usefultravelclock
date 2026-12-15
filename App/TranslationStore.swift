@@ -1,5 +1,42 @@
 import SwiftUI
 
+// A draft stays in memory only. Its identity survives a mode switch, so saving
+// an unchanged draft again cannot duplicate or overwrite a saved record.
+struct TranslationDraft {
+    private(set) var id = UUID()
+    var input = "" { didSet { if input != oldValue { id = UUID() } } }
+    var output = "" { didSet { if output != oldValue { id = UUID() } } }
+    var note = "" { didSet { if note != oldValue { id = UUID() } } }
+    var image: Data? { didSet { if image != oldValue { id = UUID() } } }
+
+    var canSave: Bool {
+        image != nil || !output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
+
+struct TranslationDrafts {
+    var current = TranslationDraft()
+    private var typed: TranslationDraft?
+
+    mutating func beginCapture(fromText: Bool) {
+        if fromText && (!current.input.isEmpty || !current.output.isEmpty || !current.note.isEmpty) {
+            typed = current
+        }
+        current = TranslationDraft()
+    }
+
+    mutating func returnToText() {
+        if let typed { current = typed }
+        else { current.image = nil } // Keep recognized text available for editing.
+        typed = nil
+    }
+
+    mutating func changeLanguages() {
+        current.output = ""
+        typed?.output = ""
+    }
+}
+
 struct TranslationRecord: Codable, Identifiable {
     var id = UUID()
     var text: String
@@ -65,7 +102,7 @@ enum TripSaveError {
         }
     }
     func saveTranslation(_ entry: TranslationRecord) -> Bool {
-        guard loadError == nil else { error = "Open Saved translations and tap Retry before saving."; return false }
+        guard loadError == nil else { error = "Open Saved and tap Retry before saving."; return false }
         do {
             var next = translations
             if let index = next.firstIndex(where: { $0.id == entry.id }) { next[index] = entry } else { next.insert(entry, at: 0) }

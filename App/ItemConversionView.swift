@@ -23,12 +23,12 @@ extension ConverterStore {
 
 struct ItemConversionView: View {
     @ObservedObject var store: ConverterStore
-    @Environment(\.dismiss) private var dismiss
+    let active: Bool
+    let onUseTotal: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     @FocusState private var focusedPrice: UUID?
     @State private var confirmClear = false
     @State private var newPriceToFocus: UUID?
-    @State private var didFocusOnOpen = false
 
     private var items: [ItemPrice] { store.multiplePriceItems }
     private var hasEntry: Bool { items.contains { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
@@ -65,7 +65,18 @@ struct ItemConversionView: View {
                     }
                     Button("Add price", systemImage: "plus") { appendPrice() }
                         .frame(minHeight: 44)
-                } header: { Text("Prices · " + store.source) }
+                } header: {
+                    HStack {
+                        Text("Prices · " + store.source)
+                        Spacer()
+                        if items.count > 1 || hasEntry || items.first?.subtract == true {
+                            Button("Clear", role: .destructive) {
+                                focusedPrice = nil
+                                confirmClear = true
+                            }.frame(minHeight: 44).accessibilityLabel("Clear all prices")
+                        }
+                    }.textCase(nil)
+                }
                 if focusedPrice == nil {
                     Section { summary }
                 }
@@ -78,11 +89,8 @@ struct ItemConversionView: View {
             .onChange(of: focusedPrice) { _, id in
                 if let id { proxy.scrollTo(id, anchor: .center) }
             }
-            .task {
-                guard !didFocusOnOpen else { return }
-                didFocusOnOpen = true
-                await Task.yield()
-                if !Task.isCancelled && !hasEntry { focusedPrice = items.first?.id }
+            .onChange(of: active) { _, visible in
+                if !visible { focusedPrice = nil; newPriceToFocus = nil }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -98,20 +106,7 @@ struct ItemConversionView: View {
                 .background(.regularMaterial)
             }
         }
-        .navigationTitle("Add prices")
-        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if items.count > 1 || hasEntry || items.first?.subtract == true {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Clear", role: .destructive) {
-                        focusedPrice = nil
-                        confirmClear = true
-                    }.accessibilityLabel("Clear all prices")
-                }
-            }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Close") { dismiss() }
-            }.tripToolbarBackground()
             if focusedPrice != nil {
                 ToolbarItemGroup(placement: .keyboard) {
                     Button("Next") { focusNextPrice() }
@@ -195,7 +190,8 @@ struct ItemConversionView: View {
     private func useTotal() {
         guard let amount = usableTotal else { return }
         store.edit(amount, side: .source)
-        dismiss()
+        focusedPrice = nil
+        onUseTotal()
     }
 
     private var summary: some View {

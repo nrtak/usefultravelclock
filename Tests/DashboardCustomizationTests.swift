@@ -2,6 +2,13 @@ import XCTest
 @testable import UsefulTravelClock
 
 final class DashboardCustomizationTests: XCTestCase {
+    func testMenuLabelsMatchTheStoredTabsAndToolOrder() {
+        XCTAssertEqual(DashboardTab.decode("0,5,4").map(\.title), ["Clocks", "Currency", "Translate"])
+        XCTAssertEqual(DashboardTab.decode("3").first?.symbol, "clock")
+        XCTAssertEqual(CurrencyMode.allCases.map(\.rawValue), ["Convert", "Add prices", "Scan"])
+        XCTAssertEqual(TranslationMode.allCases.map(\.rawValue), ["Text", "Camera", "Photo"])
+    }
+
     func testTabsKeepStableIdentitiesAndAlwaysOfferAVisibleTab() {
         XCTAssertEqual(DashboardTab.decode("4,0,4,99,1"), [.translate, .home])
         XCTAssertEqual(DashboardTab.decode("obsolete"), DashboardTab.allCases)

@@ -21,8 +21,8 @@ struct TripSettingsView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Appearance") {
-                    Picker("Theme", selection: $clock.theme) { ForEach(ThemeMode.allCases) { Text($0.rawValue.capitalized).tag($0) } }
+                DisclosureGroup {
+                    Picker("Theme", selection: $clock.theme) { ForEach(ThemeMode.allCases) { Text($0.rawValue.capitalized).tag($0) } }.pickerStyle(.menu)
                     Picker(selection: palette) {
                         ForEach(BoxTheme.allCases) { theme in
                             Text(theme.rawValue).tag(theme)
@@ -38,14 +38,12 @@ struct TripSettingsView: View {
                             }.accessibilityHidden(true)
                         }
                     }.pickerStyle(.menu)
-                }
-                Section("Navigation") {
-                    NavigationLink { HomeLayoutList(savedSections: $homeSections) } label: {
-                        Label("Home layout", systemImage: "rectangle.3.group")
-                    }
                     NavigationLink { DashboardTabSettings() } label: { Label("Bottom tabs", systemImage: "square.grid.2x2") }
-                }
-                Section("Clock settings") {
+                } label: { Label("Appearance", systemImage: "paintpalette") }
+                DisclosureGroup {
+                    NavigationLink { HomeLayoutList(savedSections: $homeSections) } label: {
+                        Label("Clock layout", systemImage: "rectangle.3.group")
+                    }
                     Toggle("24-hour time", isOn: $clock.use24)
                     Toggle("Analog clocks", isOn: $clock.showAnalog)
                     Toggle("Date", isOn: $clock.showDate)
@@ -53,30 +51,28 @@ struct TripSettingsView: View {
                     Toggle("Time difference", isOn: $clock.showDifference)
                     Picker("Home location", selection: $clock.homeMode) {
                         ForEach(HomeMode.allCases) { Text($0.rawValue.capitalized).tag($0) }
-                    }
+                    }.pickerStyle(.menu)
                     if clock.homeMode == .manual {
                         Picker("Home city", selection: $clock.homeCityID) {
                             ForEach(clock.allCities) { Text($0.label).tag($0.id) }
                         }
                     }
-                }
-                Section {
+                } label: { Label("Clock preferences", systemImage: "clock") }
+                DisclosureGroup {
                     Toggle("Lock app", isOn: Binding(get: { appLock.enabled }, set: { value in
                         Task { await appLock.setEnabled(value) }
                     })).disabled(appLock.authenticating)
                     if !appLock.error.isEmpty { Text(appLock.error).foregroundStyle(.secondary) }
-                } header: {
-                    Text("Privacy")
-                } footer: {
                     Text("Require Face ID, Touch ID or your passcode when you return. Widgets stay visible.")
-                }
-                Section("Guide & information") {
-                    NavigationLink { TripGettingStartedView() } label: { Label("App guide", systemImage: "questionmark.circle") }
+                        .font(.footnote).foregroundStyle(.secondary)
                     NavigationLink { TripPrivacySupportView() } label: { Label("Privacy & support", systemImage: "hand.raised") }
+                } label: { Label("Privacy & security", systemImage: "lock") }
+                DisclosureGroup {
+                    NavigationLink { TripGettingStartedView() } label: { Label("App guide", systemImage: "questionmark.circle") }
                     NavigationLink { TripCreditsView() } label: {
                         HStack { Label("About Timi Clock", systemImage: "info.circle"); Spacer(); Text(TripAppInformation.version).foregroundStyle(.secondary).font(.subheadline) }
                     }
-                }
+                } label: { Label("Help & about", systemImage: "questionmark.circle") }
             }.navigationTitle("Settings")
             .toolbar { ToolbarItem(placement: .confirmationAction) { TripNavigationButton(title: "Done") { dismiss() } }.tripToolbarBackground() }
             .onAppear {

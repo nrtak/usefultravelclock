@@ -4,6 +4,52 @@ import XCTest
 @MainActor final class TranslationPersistenceTests: XCTestCase {
     private func folder() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString) }
 
+    func testTextDraftSurvivesRescansWithoutAttachingItsNoteToNewImages() {
+        var drafts = TranslationDrafts()
+        drafts.current.input = "出口"
+        drafts.current.output = "Exit"
+        drafts.current.note = "Station"
+        let originalID = drafts.current.id
+        drafts.beginCapture(fromText: true)
+        XCTAssertTrue(drafts.current.note.isEmpty)
+        drafts.current.image = Data([1, 2, 3])
+        drafts.current.output = "Cafe"
+        drafts.beginCapture(fromText: false)
+        drafts.current.input = "Next"
+        drafts.returnToText()
+        XCTAssertEqual(drafts.current.id, originalID)
+        XCTAssertEqual(drafts.current.input, "出口")
+        XCTAssertEqual(drafts.current.output, "Exit")
+        XCTAssertEqual(drafts.current.note, "Station")
+        XCTAssertNil(drafts.current.image)
+        drafts.current.output = "Another exit"
+        XCTAssertNotEqual(drafts.current.id, originalID)
+    }
+
+    func testChangedLanguageInvalidatesParkedResultAndBlankResultsCannotBeSaved() {
+        var drafts = TranslationDrafts()
+        drafts.current.input = "出口"
+        drafts.current.output = "Exit"
+        drafts.beginCapture(fromText: true)
+        drafts.changeLanguages()
+        drafts.returnToText()
+        XCTAssertEqual(drafts.current.input, "出口")
+        XCTAssertTrue(drafts.current.output.isEmpty)
+        drafts.current.output = "  \n "
+        XCTAssertFalse(drafts.current.canSave)
+    }
+
+    func testPhotoTextCanBeEditedWhenThereIsNoPriorDraft() {
+        var drafts = TranslationDrafts()
+        drafts.beginCapture(fromText: true)
+        drafts.current.image = Data([1])
+        XCTAssertTrue(drafts.current.canSave)
+        drafts.current.input = "Coffee"
+        drafts.returnToText()
+        XCTAssertNil(drafts.current.image)
+        XCTAssertEqual(drafts.current.input, "Coffee")
+    }
+
     func testUnreadableTranslationsAreNotOverwritten() throws {
         let directory = folder(); defer { try? FileManager.default.removeItem(at: directory) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

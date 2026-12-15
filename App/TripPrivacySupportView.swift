@@ -17,7 +17,7 @@ struct TripPrivacySupportView: View {
             }
             Section("Permissions & data control") {
                 Text("Camera and optional authentication permissions are managed by iOS. App lock uses your iPhone's configured security; widgets are not protected.")
-                Text("Delete saved entries within their screens. Saved translations and conversions offer Undo for the most recent deletion during the app session. Removing the app removes its local files; backups follow your iPhone's backup settings.")
+                Text("Open Saved and swipe left on an entry to delete it. Saved translations and conversions offer Undo for the most recent deletion during the app session. Removing the app removes its local files; backups follow your iPhone's backup settings.")
             }
             Section("Support") {
                 Text("Timi World Clock & Utilities is maintained by Irvine Dynamics. Our support and privacy website is irvineapps.wordpress.com. This information page stays inside the app and does not open a website.")

@@ -7,10 +7,10 @@ enum DashboardTab: Int, CaseIterable, Identifiable {
     var id: Int { rawValue }
     static let defaults = "0,5,4"
     var title: String {
-        switch self { case .home: return "Home"; case .currency: return "Currency"; case .translate: return "Translate" }
+        switch self { case .home: return "Clocks"; case .currency: return "Currency"; case .translate: return "Translate" }
     }
     var symbol: String {
-        switch self { case .home: return "house"; case .currency: return "banknote"; case .translate: return "character.bubble" }
+        switch self { case .home: return "clock"; case .currency: return "banknote"; case .translate: return "character.bubble" }
     }
     static func migratingLegacy(_ saved: String) -> String {
         var seen = Set<Int>()

@@ -23,6 +23,7 @@ struct TravelDashboard: View {
     @State private var customizingTabs = false
     @State private var picker: String?
     @State private var settings = false
+    @State private var showingSaved = false
     @State private var shift: Double = 0
     @State private var moreCitiesBelow = false
     private var destination: City? { clock.allCities.first { $0.id == destinationID } }
@@ -69,6 +70,10 @@ struct TravelDashboard: View {
                 }
             }
         }
+        .sheet(isPresented: $showingSaved) {
+            SavedItemsView(saved: savedConversions)
+                .onAppear { savedConversions.clearSaveNotice() }
+        }
         .sheet(isPresented: $settings) { TripSettingsView() }
         .onAppear {
             let selection = selectedTab
@@ -89,29 +94,39 @@ struct TravelDashboard: View {
         .environmentObject(translations)
     }
 
-    @ViewBuilder
     private func tabContent(_ item: DashboardTab) -> some View {
-        switch item {
-        case .home:
-            NavigationStack {
-                homeClocks.navigationTitle("Home")
-                    .toolbar { ToolbarItem(placement: .topBarTrailing) { settingsButton } }
+        let active = phase == .active && selectedTab == item.rawValue && !hasModal && !editingTabs
+        return NavigationStack {
+            Group {
+                switch item {
+                case .home:
+                    homeClocks
+                case .currency:
+                    CurrencyConverterView(store: currency, saved: savedConversions, active: active) {
+                        showingSaved = true
+                    }
+                case .translate:
+                    TripTranslateView(active: active)
+                }
             }
-        case .currency:
-            CurrencyConverterView(store: currency, saved: savedConversions, onSettings: { settings = true })
-        case .translate:
-            NavigationStack {
-                TripTranslateView(active: phase == .active && selectedTab == DashboardTab.translate.rawValue && !hasModal && !editingTabs)
-                    .navigationTitle("Translate")
-                    .toolbar { ToolbarItem(placement: .topBarTrailing) { settingsButton } }
+            .navigationTitle(item.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showingSaved = true } label: {
+                        Label("Saved", systemImage: "bookmark")
+                            .labelStyle(.titleAndIcon)
+                            .lineLimit(1)
+                    }.tripToolbarButtonStyle()
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { settings = true } label: { Image(systemName: "gearshape") }
+                        .tripToolbarButtonStyle().accessibilityLabel("Settings")
+                }
             }
         }
     }
-    private var settingsButton: some View {
-        Button { settings = true } label: { Image(systemName: "gearshape") }
-            .tripToolbarButtonStyle().accessibilityLabel("Settings")
-    }
-    private var hasModal: Bool { picker != nil || settings || customizingHome || customizingTabs }
+    private var hasModal: Bool { picker != nil || showingSaved || settings || customizingHome || customizingTabs }
     private var cityPicker: some View {
         TripCityPicker { city in
             if picker == "home" {
@@ -177,7 +192,7 @@ struct TravelDashboard: View {
                 switch section {
                 case .clocks:
                     HomeClockPair(date: date, destination: destination, comparing: shift != 0) { picker = $0 }
-                        .contextMenu { Button("Customize Home") { customizingHome = true } }
+                        .contextMenu { Button("Clock layout") { customizingHome = true } }
                 case .cities:
                     if scrollCities {
                         ScrollView { otherCities(at: date, timeWidth: timeWidth) }
@@ -207,8 +222,8 @@ struct TravelDashboard: View {
     private func otherCities(at date: Date, timeWidth: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                TripSectionLabel(title: "Other cities", symbol: "globe", color: .indigo)
-                    .contextMenu { Button("Customize Home") { customizingHome = true } }
+                Text("Other cities").font(.headline).accessibilityAddTraits(.isHeader)
+                    .contextMenu { Button("Clock layout") { customizingHome = true } }
                 Spacer(minLength: 8)
                 Button { picker = "add" } label: {
                     Image(systemName: "plus.circle.fill").font(.title2)
@@ -234,7 +249,7 @@ struct TravelDashboard: View {
                 Divider()
                 reorderableCity(city, at: date, timeWidth: timeWidth)
             }
-        }.tripPanel(accent: .indigo)
+        }.padding(.horizontal, 4)
     }
     private func comparisonControls(at date: Date) -> some View {
         let name = clock.homeMode == .manual ? clock.homeCity?.name ?? "Home" : "Device time"
@@ -271,11 +286,18 @@ struct TravelDashboard: View {
                     }
                 }
                 slider
-                Text(shift == 0 ? reference : "\(reference) · \(direction)")
-                    .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true).accessibilityHidden(true)
+                Group {
+                    if shift == 0 {
+                        HStack { Text("24 h earlier"); Spacer(); Text("24 h later") }
+                    } else {
+                        Text("\(reference) · \(direction)")
+                    }
+                }
+                .font(.footnote).monospacedDigit().foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true).accessibilityHidden(true)
             }
-        }.tripPanel(accent: shift == 0 ? .sapphire : .orange)
+        }.padding(.horizontal, 14).padding(.vertical, 6)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
     }
     private var comparisonHeading: some View {
         HStack(spacing: 6) {
@@ -288,7 +310,7 @@ struct TravelDashboard: View {
     private var returnToNowButton: some View {
         Group {
             if shift == 0 {
-                Label("Live time", systemImage: "clock").font(.subheadline).foregroundStyle(.secondary)
+                Text("Now").font(.subheadline).foregroundStyle(.secondary)
             } else {
                 Button("Return to now") { shift = 0 }.font(.subheadline.weight(.semibold)).tripButtonStyle(primary: true)
             }
@@ -353,54 +375,34 @@ struct TravelDashboard: View {
         let measured = zones.map { (time(date, zone: $0) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
         return max(comparisonTimeWidth, measured.rounded(.up) + 4)
     }
-    private func comparisonClockContent(name: String, location: String, zone: String?, at date: Date, timeWidth: CGFloat, showsOffset: Bool = true) -> some View {
-        ViewThatFits(in: .horizontal) {
-            if typeSize < .xxLarge {
-                HStack(spacing: 12) {
-                    comparisonCityHeading(name: name, location: location, zone: zone, at: date, showsOffset: showsOffset)
-                        .frame(minWidth: 100, maxWidth: .infinity, alignment: .leading)
-                    comparisonClockReading(zone: zone, at: date, alignment: .trailing)
-                        .frame(width: timeWidth, alignment: .trailing)
-                    comparisonAnalogClock(zone: zone, at: date)
+    private func comparisonClockContent(name: String, location: String, zone: String?, at date: Date, timeWidth: CGFloat) -> some View {
+        let stacked = typeSize >= .xxLarge
+        let offset = zone.map { TimeEngine.timeDifferenceMinutes(date, timeZoneID: $0, homeTimeZoneID: clock.homeTimeZoneID) }
+        let day = zone.map { TimeEngine.compactDate(date, timeZoneID: $0, date: clock.showDate, weekday: clock.showWeekday) } ?? ""
+        return (stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 8))) {
+            HStack(spacing: 8) {
+                if let zone {
+                    Image(systemName: HomeClockPalette.symbol(at: date, zone: zone))
+                        .font(.subheadline).foregroundStyle(.secondary).frame(width: 20).accessibilityHidden(true)
                 }
-            }
-            VStack(alignment: .leading, spacing: 10) {
-                comparisonCityHeading(name: name, location: location, zone: zone, at: date, showsOffset: showsOffset)
-                HStack(alignment: .center, spacing: 12) {
-                    comparisonAnalogClock(zone: zone, at: date)
-                    comparisonClockReading(zone: zone, at: date, alignment: .leading)
-                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(name).font(.headline)
+                    Text(location).font(.footnote).foregroundStyle(.secondary)
+                }.fixedSize(horizontal: false, vertical: true)
             }.frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: stacked ? .leading : .trailing, spacing: 3) {
+                Text(zone.map { time(date, zone: $0) } ?? "—")
+                    .font(.title3.weight(.semibold)).monospacedDigit()
+                HStack(spacing: 5) {
+                    if clock.showDifference, let offset {
+                        Text(TimeEngine.formatCityOffset(offset))
+                            .accessibilityLabel(TimeEngine.differenceFromHome(offset))
+                        if !day.isEmpty { Text("·").accessibilityHidden(true) }
+                    }
+                    if !day.isEmpty { Text(day) }
+                }.font(.footnote).foregroundStyle(.secondary)
+            }.frame(minWidth: stacked ? nil : timeWidth, alignment: stacked ? .leading : .trailing)
         }.padding(.vertical, 10)
-    }
-    private func comparisonCityHeading(name: String, location: String, zone: String?, at date: Date, showsOffset: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(name).font(.title2.weight(.bold)).fixedSize(horizontal: false, vertical: true)
-            Text(location).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if showsOffset, clock.showDifference, let zone {
-                let minutes = TimeEngine.timeDifferenceMinutes(date, timeZoneID: zone, homeTimeZoneID: clock.homeTimeZoneID)
-                Text(TimeEngine.formatCityOffset(minutes)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel(TimeEngine.differenceFromHome(minutes))
-            }
-        }
-    }
-    private func comparisonClockReading(zone: String?, at date: Date, alignment: HorizontalAlignment) -> some View {
-        VStack(alignment: alignment, spacing: 4) {
-            Text(zone.map { time(date, zone: $0) } ?? "—")
-                .font(.title2.weight(.semibold)).monospacedDigit().fixedSize(horizontal: false, vertical: true)
-            if let zone, clock.showDate || clock.showWeekday {
-                Text(TimeEngine.compactDate(date, timeZoneID: zone, date: clock.showDate, weekday: clock.showWeekday))
-                    .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-    @ViewBuilder
-    private func comparisonAnalogClock(zone: String?, at date: Date) -> some View {
-        if clock.showAnalog {
-            if let zone { TripAnalogClock(date: date, zone: zone).foregroundStyle(Color.primary.opacity(0.76)) }
-            else { Color.clear.frame(width: 54, height: 54).accessibilityHidden(true) }
-        }
     }
     private func time(_ date: Date, zone: String) -> String { let f = DateFormatter(); f.timeZone = TimeZone(identifier: zone); f.dateFormat = clock.use24 ? "HH:mm" : "h:mm a"; return f.string(from: date) }
 }

@@ -43,7 +43,7 @@ struct HomeLayoutList: View {
 
     var body: some View {
         List {
-            Section("Shown on Home") {
+            Section("Shown in Clocks") {
                 ForEach(sections) { section in
                     Label(section.title, systemImage: section.symbol)
                 }
@@ -60,7 +60,7 @@ struct HomeLayoutList: View {
             }
             let hidden = HomeSection.allCases.filter { !sections.contains($0) }
             if !hidden.isEmpty {
-                Section("Add to Home") {
+                Section("Add to Clocks") {
                     ForEach(hidden) { section in
                         Button { savedSections = HomeSection.encode(sections + [section]) } label: {
                             Label(section.title, systemImage: "plus.circle")
@@ -69,7 +69,7 @@ struct HomeLayoutList: View {
                 }
             }
         }
-        .navigationTitle("Home layout").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Clock layout").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .primaryAction) { EditButton() } }
     }
 }
