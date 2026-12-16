@@ -58,7 +58,7 @@ jobs:
             -archivePath "$RUNNER_TEMP/UsefulTravelClock.xcarchive" \
             CURRENT_PROJECT_VERSION="$((1000 + GITHUB_RUN_NUMBER))" \
             archive | tee archive.log
-      - name: Check archived SDKs and encryption declaration
+      - name: Check archived SDKs, privacy manifests and encryption declaration
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -72,6 +72,13 @@ jobs:
                   raise SystemExit(f'{bundle.name} was not built with iOS SDK 27: {sdk}')
               if bundle == app and info.get('ITSAppUsesNonExemptEncryption') is not False:
                   raise SystemExit('Missing or incorrect non-exempt encryption declaration.')
+              with (bundle / 'PrivacyInfo.xcprivacy').open('rb') as file:
+                  privacy = plistlib.load(file)
+              reasons = {reason for api in privacy.get('NSPrivacyAccessedAPITypes', [])
+                         if api.get('NSPrivacyAccessedAPIType') == 'NSPrivacyAccessedAPICategoryUserDefaults'
+                         for reason in api.get('NSPrivacyAccessedAPITypeReasons', [])}
+              if not {'CA92.1', '1C8F.1'} <= reasons:
+                  raise SystemExit(f'{bundle.name} is missing private or App Group UserDefaults reasons.')
               print(f'{bundle.name}: {sdk}')
           PY
       - name: Export IPA

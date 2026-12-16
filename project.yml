@@ -27,6 +27,8 @@ targets:
     - path: App/Resources
       buildPhase: resources
     - Shared
+    - path: PrivacyInfo.xcprivacy
+      buildPhase: resources
     dependencies:
     - target: UsefulTravelClockWidget
     settings:
@@ -59,6 +61,8 @@ targets:
     sources:
     - UsefulTravelClockWidget
     - Shared
+    - path: PrivacyInfo.xcprivacy
+      buildPhase: resources
     settings:
       base:
         TARGETED_DEVICE_FAMILY: '1'

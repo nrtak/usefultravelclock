@@ -9,12 +9,13 @@ struct TravelDashboard: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("travel-destination") private var destinationID = "tyo"
-    @AppStorage("trip-navigation-tab-v2") private var tab = 0
+    @Binding var sessionTab: Int?
     @AppStorage("trip-clock-home-sections") private var savedHomeSections = HomeSection.defaults
     @AppStorage("trip-tab-order") private var legacySavedTabs = "0,1,2"
     @AppStorage("trip-tab-order-v2") private var previousTabs = ""
     @AppStorage("trip-tab-order-v3") private var previousFourTabs = ""
-    @AppStorage("trip-tab-order-v4") private var savedTabs = ""
+    @AppStorage("trip-tab-order-v4") private var previousThreeTabs = ""
+    @AppStorage("trip-tab-order-v5") private var savedTabs = ""
     @State private var editingTabs = false
     @ScaledMetric(relativeTo: .title2) private var comparisonTimeWidth: CGFloat = 110
     @State private var editingCities = false
@@ -29,17 +30,18 @@ struct TravelDashboard: View {
     private var destination: City? { clock.allCities.first { $0.id == destinationID } }
     private var effectiveTabOrder: String {
         if !savedTabs.isEmpty { return savedTabs }
+        if !previousThreeTabs.isEmpty { return DashboardTab.upgradedOrder(previousThreeTabs) }
         let previous = previousTabs.isEmpty ? DashboardTab.migratingLegacy(legacySavedTabs) : previousTabs
         return DashboardTab.addingCurrency(to: previousFourTabs.isEmpty ? previous : previousFourTabs)
     }
     private var selectedTab: Int {
-        let visible = DashboardTab.decode(effectiveTabOrder)
-        let wasLegacyTime = tab == 3 || (previousFourTabs.isEmpty && previousTabs.isEmpty && tab == 2)
-        let preferred = savedTabs.isEmpty && wasLegacyTime ? DashboardTab.home.rawValue : tab
-        return visible.first(where: { $0.rawValue == preferred })?.rawValue ?? visible[0].rawValue
+        DashboardTab.selection(in: effectiveTabOrder, current: sessionTab)
+    }
+    private var tabSelection: Binding<Int> {
+        Binding(get: { selectedTab }, set: { sessionTab = $0 })
     }
     var body: some View {
-        TabView(selection: Binding(get: { selectedTab }, set: { tab = $0 })) {
+        TabView(selection: tabSelection) {
             ForEach(DashboardTab.decode(effectiveTabOrder)) { item in
                 tabContent(item)
                     .toolbar(editingTabs ? .hidden : .automatic, for: .tabBar)
@@ -55,7 +57,7 @@ struct TravelDashboard: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if editingTabs {
-                DashboardTabEditor(savedTabs: $savedTabs, selection: $tab) { editingTabs = false }
+                DashboardTabEditor(savedTabs: $savedTabs, selection: tabSelection) { editingTabs = false }
             }
         }
         .tripNavigationAppearance()
@@ -78,16 +80,16 @@ struct TravelDashboard: View {
         .onAppear {
             let selection = selectedTab
             if savedTabs.isEmpty { savedTabs = effectiveTabOrder }
-            if tab != selection { tab = selection }
+            if sessionTab != selection { sessionTab = selection }
         }
-        .onChange(of: savedTabs) { _, _ in if tab != selectedTab { tab = selectedTab } }
+        .onChange(of: savedTabs) { _, _ in if sessionTab != selectedTab { sessionTab = selectedTab } }
         .onChange(of: typeSize) { _, size in
             if size.isAccessibilitySize && editingTabs {
                 editingTabs = false
                 if phase == .active && !hasModal { customizingTabs = true }
             }
         }
-        .onChange(of: tab) { _, _ in shift = 0; editingCities = false }
+        .onChange(of: sessionTab) { _, _ in shift = 0; editingCities = false }
         .onChange(of: phase) { _, value in
             if value == .background { editingTabs = false; picker = nil; shift = 0; editingCities = false }
         }
@@ -437,8 +439,8 @@ struct TripCityPicker: View {
 
 #if DEBUG
 extension TravelDashboard {
-    init(tutorialCurrency currency: ConverterStore, translations: TranslationStore, shift: Double = 0, reordering: Bool = false) {
-        self.init(currency: currency)
+    init(tutorialCurrency currency: ConverterStore, selected: DashboardTab, translations: TranslationStore, shift: Double = 0, reordering: Bool = false) {
+        self.init(currency: currency, sessionTab: .constant(selected.rawValue))
         _translations = StateObject(wrappedValue: translations)
         _shift = State(initialValue: shift)
         _editingCities = State(initialValue: reordering)

@@ -3,9 +3,21 @@ import UIKit
 
 enum DashboardTab: Int, CaseIterable, Identifiable {
     // Keep surviving tab IDs stable across upgrades.
-    case home = 0, currency = 5, translate = 4
+    case currency = 5, home = 0, translate = 4
     var id: Int { rawValue }
-    static let defaults = "0,5,4"
+    static let defaults = encode(allCases)
+
+    // Only upgrade the old default once. A later manual reorder must stick.
+    static func upgradedOrder(_ previous: String) -> String {
+        let items = decode(previous)
+        return items == [.home, .currency, .translate] ? defaults : encode(items)
+    }
+
+    static func selection(in order: String, current: Int?) -> Int {
+        let visible = decode(order)
+        return (visible.first { $0.rawValue == current } ?? visible[0]).rawValue
+    }
+
     var title: String {
         switch self { case .home: return "Clocks"; case .currency: return "Currency"; case .translate: return "Translate" }
     }
@@ -33,7 +45,7 @@ enum DashboardTab: Int, CaseIterable, Identifiable {
             let position = items.firstIndex(of: .home).map { $0 + 1 } ?? 0
             items.insert(.currency, at: position)
         }
-        return encode(items)
+        return upgradedOrder(encode(items))
     }
     static func decode(_ saved: String) -> [Self] {
         var seen = Set<Self>()
@@ -165,13 +177,12 @@ struct DashboardTabEditor: View {
 }
 
 struct DashboardTabSettings: View {
-    @AppStorage("trip-tab-order-v4") private var savedTabs = DashboardTab.defaults
-    @AppStorage("trip-navigation-tab-v2") private var selection = 0
+    @AppStorage("trip-tab-order-v5") private var savedTabs = DashboardTab.defaults
     private var tabs: [DashboardTab] { DashboardTab.decode(savedTabs) }
     var body: some View {
         List {
             Section {
-                Text("Hold a bottom tab to reorder or hide tabs. Hiding a tab keeps its saved information. Keep at least one tab visible.")
+                Text("The first tab opens when you launch the app. Hold a tab to reorder or hide it. Hidden tabs keep their saved information.")
             }
             Section("Visible tabs") {
                 ForEach(tabs) { item in
@@ -184,7 +195,6 @@ struct DashboardTabSettings: View {
                     let remaining = tabs.enumerated().filter { !offsets.contains($0.offset) }.map(\.element)
                     guard !remaining.isEmpty else { return }
                     savedTabs = DashboardTab.encode(remaining)
-                    if !remaining.contains(where: { $0.rawValue == selection }) { selection = remaining[0].rawValue }
                 }
             }
             Section("Hidden tabs") {

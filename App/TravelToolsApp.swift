@@ -6,9 +6,10 @@ struct TravelToolsApp: App {
     @StateObject private var currency = ConverterStore()
     @StateObject private var clock = UsefulTravelClockStore()
     @StateObject private var appLock = TripAppLock()
+    @State private var sessionTab: Int?
     var body: some Scene {
         WindowGroup {
-            TripAppLockGate(lock: appLock) { TravelDashboard(currency: currency) }
+            TripAppLockGate(lock: appLock) { TravelDashboard(currency: currency, sessionTab: $sessionTab) }
                 .task {
                     // Cancel reminders left by older builds without requesting notification access.
                     let center = UNUserNotificationCenter.current()

@@ -10,7 +10,7 @@ final class TutorialCaptureTests: XCTestCase {
         let suite = "TutorialCaptures-\(UUID().uuidString)"
         let preferences = try XCTUnwrap(UserDefaults(suiteName: suite))
         let standard = UserDefaults.standard
-        let keys = ["travel-destination", "trip-navigation-tab-v2", "trip-tab-order", "trip-tab-order-v2", "trip-tab-order-v3", "trip-tab-order-v4", "trip-clock-home-sections", "trip-translation-source", "trip-translation-target"]
+        let keys = ["travel-destination", "trip-tab-order", "trip-tab-order-v2", "trip-tab-order-v3", "trip-tab-order-v4", "trip-tab-order-v5", "trip-clock-home-sections", "trip-translation-source", "trip-translation-target"]
         let old = keys.map { standard.object(forKey: $0) }
         let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
         try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
@@ -44,7 +44,7 @@ final class TutorialCaptureTests: XCTestCase {
         clock.cityIDs = [la.id, tokyo.id] + ["London", "Melbourne", "Paris"].compactMap { name in clock.allCities.first { $0.name == name }?.id }
         standard.set(tokyo.id, forKey: "travel-destination")
         standard.set(HomeSection.defaults, forKey: "trip-clock-home-sections")
-        standard.set(DashboardTab.defaults, forKey: "trip-tab-order-v4")
+        standard.set(DashboardTab.defaults, forKey: "trip-tab-order-v5")
         standard.set("ja", forKey: "trip-translation-source")
         standard.set("en", forKey: "trip-translation-target")
         let translations = TranslationStore(directory: temporary.appendingPathComponent("Trip"))
@@ -53,13 +53,11 @@ final class TutorialCaptureTests: XCTestCase {
         func screen<V: View>(_ name: String, _ view: V, bottom: Bool = false) async throws {
             try await capture(name, view: view.environmentObject(clock).environmentObject(translations).environmentObject(lock).environment(\.scenePhase, .active).preferredColorScheme(.light), bottom: bottom)
         }
-        func dashboard(tab: Int, shift: Double = 0, reorder: Bool = false) -> TravelDashboard {
-            let selected: DashboardTab = [1: DashboardTab.currency, 2: .home, 4: .translate][tab] ?? .home
-            standard.set(selected.rawValue, forKey: "trip-navigation-tab-v2")
-            return TravelDashboard(tutorialCurrency: converter, translations: translations, shift: shift, reordering: reorder)
+        func dashboard(tab: DashboardTab, shift: Double = 0, reorder: Bool = false) -> TravelDashboard {
+            TravelDashboard(tutorialCurrency: converter, selected: tab, translations: translations, shift: shift, reordering: reorder)
         }
-        try await screen("00-home", dashboard(tab: 0))
-        try await screen("01-currency", dashboard(tab: 1))
+        try await screen("00-home", dashboard(tab: .home))
+        try await screen("01-currency", dashboard(tab: .currency))
         func currencyScreen<Content: View>(_ mode: CurrencyMode, @ViewBuilder content: () -> Content) -> some View {
             NavigationStack {
                 VStack(spacing: 0) {
@@ -84,33 +82,33 @@ final class TutorialCaptureTests: XCTestCase {
         try await screen("05-save-note", SaveConversionView(tutorialDraft: draft, photo: menu, saved: saved), bottom: true)
         try await screen("06-saved", SavedItemsView(saved: saved))
         try await screen("06-saved-detail", TutorialSavedViews.detail(savedItem, photoURL: saved.photoURL(for: savedItem)))
-        try await screen("08-world-now", dashboard(tab: 2))
-        try await screen("08-world-compare", dashboard(tab: 2, shift: 3))
+        try await screen("08-world-now", dashboard(tab: .home))
+        try await screen("08-world-compare", dashboard(tab: .home, shift: 3))
         try await screen("09-translate", NavigationStack { TripTranslateView(tutorialPhoto: sign, completed: false).navigationTitle("Translate") })
         try await screen("09-translate-result", NavigationStack { TripTranslateView(tutorialPhoto: sign, completed: true).navigationTitle("Translate") }, bottom: true)
-        try await screen("13-reorder", dashboard(tab: 2, reorder: true))
+        try await screen("13-reorder", dashboard(tab: .home, reorder: true))
         try await screen("15-settings", TripSettingsView())
         try await screen("15-settings-help", TripSettingsView(), bottom: true)
-        try await screen("16-offline", dashboard(tab: 0))
-        try await screen("21-home-large-text", dashboard(tab: 0).environment(\.dynamicTypeSize, .accessibility3))
-        try await screen("23-home-dark", dashboard(tab: 0).environment(\.colorScheme, .dark))
+        try await screen("16-offline", dashboard(tab: .currency))
+        try await screen("21-home-large-text", dashboard(tab: .home).environment(\.dynamicTypeSize, .accessibility3))
+        try await screen("23-home-dark", dashboard(tab: .home).environment(\.colorScheme, .dark))
         try await screen("24-app-guide", NavigationStack { TripGettingStartedView() })
         try await screen("25-privacy-support", NavigationStack { TripPrivacySupportView() })
         try await screen("26-guide-largest-text", NavigationStack { TripGettingStartedView() }.environment(\.dynamicTypeSize, .accessibility5))
-        try await screen("28-translate-tab", dashboard(tab: 4))
-        try await screen("29-time-large-text", dashboard(tab: 2).environment(\.dynamicTypeSize, .accessibility3))
-        try await screen("30-time-dark", dashboard(tab: 2).environment(\.colorScheme, .dark))
-        try await screen("31-time-largest-text", dashboard(tab: 2).environment(\.dynamicTypeSize, .accessibility5))
+        try await screen("28-translate-tab", dashboard(tab: .translate))
+        try await screen("29-time-large-text", dashboard(tab: .home).environment(\.dynamicTypeSize, .accessibility3))
+        try await screen("30-time-dark", dashboard(tab: .home).environment(\.colorScheme, .dark))
+        try await screen("31-time-largest-text", dashboard(tab: .home).environment(\.dynamicTypeSize, .accessibility5))
         clock.showDate = false; clock.showWeekday = false
-        try await screen("32-time-dates-hidden", dashboard(tab: 2))
-        try await screen("33-home-dates-hidden", dashboard(tab: 0))
+        try await screen("32-time-dates-hidden", dashboard(tab: .home))
+        try await screen("33-home-dates-hidden", dashboard(tab: .home))
         clock.showDate = true; clock.showWeekday = false
-        try await screen("34-time-date-only", dashboard(tab: 2))
+        try await screen("34-time-date-only", dashboard(tab: .home))
         clock.showWeekday = true
         clock.cityIDs = Array(clock.allCities.prefix(10).map(\.id))
         clock.homeMode = .automatic
-        try await screen("35-time-all-cities", dashboard(tab: 2), bottom: true)
-        try await screen("38-home-customize", dashboard(tab: 0).sheet(isPresented: .constant(true)) {
+        try await screen("35-time-all-cities", dashboard(tab: .home), bottom: true)
+        try await screen("38-home-customize", dashboard(tab: .home).sheet(isPresented: .constant(true)) {
             HomeCustomizationView(savedSections: Binding(get: { standard.string(forKey: "trip-clock-home-sections") ?? HomeSection.defaults }, set: { standard.set($0, forKey: "trip-clock-home-sections") }))
         })
 

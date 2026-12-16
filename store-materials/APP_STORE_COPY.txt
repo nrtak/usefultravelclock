@@ -5,19 +5,22 @@ NAME
 Timi World Clock & Utilities
 
 SUBTITLE
-Travel Utilities
+Currency Converter & Scanner
 
 PROMOTIONAL TEXT
-Compare the time across cities, convert prices as you shop, and save useful translations for your trip.
+Scan a price tag, add up a shopping list, or check a bill in your own currency. Compare city times and translate menus in the same app.
 
 DESCRIPTION
-Check the time back home, see what a price means in your currency, and translate signs and menus on your iPhone.
+How much is that in your currency? Enter a price, scan a tag, or add up several items before you pay. Timi Clock also helps you find a good time to call home and translate signs and menus.
+
+CONVERT PRICES
+Choose two currencies and enter an amount on either side. Swap them with a tap. Check the rate date and use saved rates offline.
+
+ADD OR SCAN
+Total several prices and subtract discounts. Scan marked prices with a supported camera or select a photo. Review the numbers and save a conversion with a note or reference photo.
 
 COMPARE TIMES
 See your home and destination clocks together. Move the time slider to compare local dates and times across your saved cities.
-
-MAKE SENSE OF PRICES
-Convert currencies, total multiple prices, and read marked prices from a supported live camera or a selected photo. Save conversions with notes and reference photos.
 
 TRANSLATE AND SAVE
 Translate entered text or text recognized from a camera or photo using supported Apple language pairs. Save useful translations with a title, notes and a reference image. Prepare supported languages while connected for offline translation.
@@ -32,7 +35,7 @@ KEYWORDS
 world,time zone,converter,exchange,currency,translate,offline,travel,clocks
 
 WHAT'S NEW — use if Apple requests update notes
-Home brings city clocks and currency together. Use the Time tab to compare cities and Translate to save useful phrases.
+Currency now opens first by default. Convert prices, add up items or scan a price tag. Switch to Clocks to compare city times or Translate to save phrases.
 
 SUPPORT URL
 https://irvineapps.wordpress.com/feedback/
@@ -41,4 +44,8 @@ PRIVACY POLICY URL
 https://irvineapps.wordpress.com/privacy-policy/
 
 REVIEW NOTES
-Home offers clocks and a quick converter. The Currency tab opens the full converter. The Time tab compares cities, and Translate supports typed text, camera input and photos. No app account is required. The device name is Timi Clock. This version removes all WeatherKit use and My Trip features.
+The App Store name is Timi World Clock & Utilities. The iPhone icon label is Timi Clock. This build no longer includes WeatherKit, weather forecasts or My Trip. No account is required.
+
+On a fresh install, Currency opens in Convert. Enter an amount on either side. Use Add prices to total multiple items. Scan reads marked prices from the camera or a selected photo. Clocks compares city times. Translate supports text, camera and photos. Some languages need a download. Manual entry works without camera permission.
+
+Open Settings > Privacy & security > Privacy & support > View privacy policy to read the full policy.
