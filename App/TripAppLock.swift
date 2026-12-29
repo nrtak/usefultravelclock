@@ -38,13 +38,13 @@ final class TripAppLock: ObservableObject {
             return false
         }
         do {
-            let accepted = try await auth.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: enabled ? "Unlock Timi Clock" : "Turn on app lock for Timi Clock")
+            let accepted = try await auth.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: enabled ? "Unlock Curran" : "Turn on app lock for Curran")
             guard generation == request else { return false }
             unlocked = accepted
             return accepted
         } catch {
             if generation == request {
-                self.error = enabled ? "Timi Clock is locked. Tap Unlock to try again." : "App lock is off. Turn it on again to retry."
+                self.error = enabled ? "Curran is locked. Tap Unlock to try again." : "App lock is off. Turn it on again to retry."
             }
             return false
         }
@@ -66,7 +66,7 @@ struct TripAppLockGate<Content: View>: View {
             } else {
                 VStack(spacing: 18) {
                     Image(systemName: "lock.fill").font(.largeTitle).foregroundStyle(.blue)
-                    Text("Timi Clock is locked").font(.title2.weight(.semibold))
+                    Text("Curran is locked").font(.title2.weight(.semibold))
                     Button { Task { await lock.authenticate() } } label: {
                         Label("Unlock", systemImage: "lock.open").frame(minWidth: 120, minHeight: 44)
                     }.buttonStyle(.borderedProminent).disabled(lock.authenticating)
@@ -78,7 +78,7 @@ struct TripAppLockGate<Content: View>: View {
         }
         .overlay {
             if lock.enabled && phase != .active {
-                Color(.systemBackground).ignoresSafeArea().overlay(Label("Timi Clock", systemImage: "lock.fill").font(.title2))
+                Color(.systemBackground).ignoresSafeArea().overlay(Label("Curran", systemImage: "lock.fill").font(.title2))
             }
         }
         .task { if lock.enabled && !lock.unlocked && phase == .active { await lock.authenticate() } }

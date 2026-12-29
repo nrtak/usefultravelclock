@@ -1,17 +1,17 @@
-Timi World Clock & Utilities — English (U.S.) listing copy
-Local branding draft for version 1.2. Short app name: Timi Clock.
+Curran World Time & Exchange Rates — English (U.S.) listing copy
+Local branding draft for version 1.2. Short app name: Curran.
 
 NAME
-Timi World Clock & Utilities
+Curran
 
 SUBTITLE
-Currency Converter & Scanner
+World Time & Exchange Rates
 
 PROMOTIONAL TEXT
 Scan a price tag, add up a shopping list, or check a bill in your own currency. Compare city times and set an alarm for a call home.
 
 DESCRIPTION
-How much is that in your currency? Enter a price, scan a tag, or add up several items before you pay. Timi Clock also helps you find a good time to call home and set an alarm for that time.
+How much is that in your currency? Enter a price, scan a tag, or add up several items before you pay. Curran also helps you find a good time to call home and set an alarm for that time.
 
 CONVERT PRICES
 Choose two currencies and enter an amount on either side. Swap them with a tap. Check the rate date and use saved rates offline.
@@ -25,7 +25,7 @@ See your home and destination clocks together. Move the time slider to compare l
 SET A CITY ALARM
 Pick a city and set the time there. See when it rings on your iPhone, even if the dates differ. City alarms ring once. Local alarms can repeat on the days you choose. Alarms require iOS 26 or later and permission to ring.
 
-No app account is required. Timi Clock does not provide its own cloud synchronization. Optional app lock uses your iPhone's authentication; widgets are outside app lock.
+No app account is required. Curran does not provide its own cloud synchronization. Optional app lock uses your iPhone's authentication; widgets are outside app lock.
 
 Currency conversions are estimates based on dated reference rates. Bank rates and fees may differ. Updating exchange rates requires an internet connection. Camera scanning depends on device support and permission.
 
@@ -44,7 +44,7 @@ PRIVACY POLICY URL
 https://irvineapps.wordpress.com/privacy-policy/
 
 REVIEW NOTES
-The App Store name is Timi World Clock & Utilities. The iPhone icon label is Timi Clock. This build no longer includes WeatherKit, weather forecasts or My Trip. No account is required.
+The iPhone icon label is Curran. The full name in About is Curran World Time & Exchange Rates. This build no longer includes WeatherKit, weather forecasts or My Trip. No account is required.
 
 On a fresh install, Currency opens in Convert. Enter an amount on either side. Use Add prices to total multiple items. Scan reads marked prices from the camera or a selected photo. Clocks compares city times. Local offers analog and digital faces and bedside mode. On iOS 26 or later, open Alarms, tap + and choose Tokyo under Time zone to preview a one-time alarm. This iPhone supports local repeats. Permission is requested when enabling an alarm. Manual entry works without camera permission.
 

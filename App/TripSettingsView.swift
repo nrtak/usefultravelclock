@@ -80,7 +80,7 @@ struct TripSettingsView: View {
                 DisclosureGroup {
                     NavigationLink { TripGettingStartedView() } label: { Label("App guide", systemImage: "questionmark.circle") }
                     NavigationLink { TripCreditsView() } label: {
-                        HStack { Label("About Timi Clock", systemImage: "info.circle"); Spacer(); Text(TripAppInformation.version).foregroundStyle(.secondary).font(.subheadline) }
+                        HStack { Label("About Curran", systemImage: "info.circle"); Spacer(); Text(TripAppInformation.version).foregroundStyle(.secondary).font(.subheadline) }
                     }
                 } label: { Label("Help & about", systemImage: "questionmark.circle") }
             }.navigationTitle("Settings")
@@ -136,13 +136,13 @@ private enum TripAppInformation {
 private struct TripCreditsView: View {
     var body: some View {
         List {
-            Section("Installed app") { LabeledContent("App", value: "Timi World Clock & Utilities"); LabeledContent("Version", value: TripAppInformation.version); LabeledContent("Build", value: TripAppInformation.build); LabeledContent("Developer", value: "Irvine Dynamics"); Text("© 2026 Irvine Dynamics").font(.subheadline) }
+            Section("Installed app") { LabeledContent("App", value: "Curran World Time & Exchange Rates"); LabeledContent("Version", value: TripAppInformation.version); LabeledContent("Build", value: TripAppInformation.build); LabeledContent("Developer", value: "Irvine Dynamics"); Text("© 2026 Irvine Dynamics").font(.subheadline) }
             Section("Project foundations") { Text("Clock, alarm and currency tools build on Calico Clock, UsefulTravelClock and SimpleCurrency. Original contributor and license notices are retained in the source repository.") }
             Section("Services & frameworks") {
                 LabeledContent("Reference rates", value: "Frankfurter")
                 LabeledContent("Text recognition", value: "Apple Vision & VisionKit")
                 if #available(iOS 26.0, *) { LabeledContent("Alarms", value: "Apple AlarmKit") }
             }
-        }.navigationTitle("About Timi Clock").navigationBarTitleDisplayMode(.inline)
+        }.navigationTitle("About Curran").navigationBarTitleDisplayMode(.inline)
     }
 }

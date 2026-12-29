@@ -1,4 +1,4 @@
-# Building Timi Clock
+# Building Curran
 
 Builds use stable Xcode 27.2 and the iOS 27.2 SDK. The app, widget and tests
 continue to target iOS 18.0 and later. SDK selection does not change the

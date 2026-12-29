@@ -40,15 +40,15 @@ targets:
         GENERATE_INFOPLIST_FILE: true
         INFOPLIST_KEY_UILaunchScreen_Generation: true
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
-        INFOPLIST_KEY_CFBundleDisplayName: Timi Clock
+        INFOPLIST_KEY_CFBundleDisplayName: Curran
         CODE_SIGN_ENTITLEMENTS: UsefulTravelClock/UsefulTravelClock.entitlements
         INFOPLIST_KEY_NSCameraUsageDescription: Scan price tags and receipts for currency conversion.
-        INFOPLIST_KEY_NSFaceIDUsageDescription: Unlock Timi Clock with Face ID.
+        INFOPLIST_KEY_NSFaceIDUsageDescription: Unlock Curran with Face ID.
     info:
       path: UsefulTravelClock/Info.plist
       properties:
-        CFBundleName: Timi Clock
-        NSAlarmKitUsageDescription: Timi Clock needs permission to ring the alarms you set, including when your iPhone is locked.
+        CFBundleName: Curran
+        NSAlarmKitUsageDescription: Curran needs permission to ring the alarms you set, including when your iPhone is locked.
         # Encryption is provided by iOS (HTTPS and file protection).
         ITSAppUsesNonExemptEncryption: false
     entitlements:
@@ -76,7 +76,7 @@ targets:
     info:
       path: UsefulTravelClockWidget/Info.plist
       properties:
-        CFBundleDisplayName: Timi Clock Widgets
+        CFBundleDisplayName: Curran Widgets
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         NSExtension:

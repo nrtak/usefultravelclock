@@ -311,7 +311,7 @@ extension CalicoStore {
     private var permissionWarning:String? {
         let enabled = data.sleepPlan?.wake.enabled == true || data.alarms?.contains(where:{ $0.enabled }) == true
         guard enabled && AlarmManager.shared.authorizationState != .authorized else { return nil }
-        return "Alarms are blocked. Allow alarms for Timi Clock in iOS Settings."
+        return "Alarms are blocked. Allow alarms for Curran in iOS Settings."
     }
     func synchronizeAlarms(preserveError: Bool = false) {
         // Changes can arrive during an authorization prompt or a schedule request.
@@ -367,7 +367,7 @@ extension CalicoStore {
             if !delete && item.enabled {
                 if !updatingSound { _ = try await manager.requestAuthorization() }
                 guard manager.authorizationState == .authorized else {
-                    alarmMessage = "Allow alarms for Timi Clock in iOS Settings to turn this alarm on."
+                    alarmMessage = "Allow alarms for Curran in iOS Settings to turn this alarm on."
                     return false
                 }
                 let title: LocalizedStringResource = "\(item.name)"

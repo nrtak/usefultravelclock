@@ -66,7 +66,7 @@ struct TravelDashboard: View {
         }
         .tripNavigationAppearance()
         .tint(.sapphire)
-        .overlay { if phase != .active { Color(.systemBackground).ignoresSafeArea().overlay(Label("Timi Clock", systemImage: "lock").font(.title)) } }
+        .overlay { if phase != .active { Color(.systemBackground).ignoresSafeArea().overlay(Label("Curran", systemImage: "lock").font(.title)) } }
         .sheet(isPresented: Binding(get: { picker != nil }, set: { if !$0 { picker = nil } })) { cityPicker }
         .sheet(isPresented: $customizingHome) { HomeCustomizationView(savedSections: $savedHomeSections) }
         .sheet(isPresented: $customizingTabs) {

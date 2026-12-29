@@ -261,7 +261,7 @@ struct LockScreenWidgetView: View {
                         .lineLimit(1)
                 }
             } else {
-                Text("Add a city in Timi Clock").font(.caption2)
+                Text("Add a city in Curran").font(.caption2)
             }
         }
     }
@@ -272,7 +272,7 @@ struct LockScreenWidgetView: View {
                 let t = TimeEngine.zonedTime(entry.date, timeZoneID: city.timeZoneID)
                 Text("\(city.shortLabel) \(widgetTime(t))\(widgetPeriod(t))")
             } else {
-                Text("Add a city in Timi Clock")
+                Text("Add a city in Curran")
             }
         }
     }
