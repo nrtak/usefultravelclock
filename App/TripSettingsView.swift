@@ -136,7 +136,7 @@ private enum TripAppInformation {
 private struct TripCreditsView: View {
     var body: some View {
         List {
-            Section("Installed app") { LabeledContent("App", value: "Curran World Time & Exchange Rates"); LabeledContent("Version", value: TripAppInformation.version); LabeledContent("Build", value: TripAppInformation.build); LabeledContent("Developer", value: "Irvine Dynamics"); Text("© 2026 Irvine Dynamics").font(.subheadline) }
+            Section("Installed app") { LabeledContent("App", value: "Curran World Time & Currency"); LabeledContent("Version", value: TripAppInformation.version); LabeledContent("Build", value: TripAppInformation.build); LabeledContent("Developer", value: "Irvine Dynamics"); Text("© 2026 Irvine Dynamics").font(.subheadline) }
             Section("Project foundations") { Text("Clock, alarm and currency tools build on Calico Clock, UsefulTravelClock and SimpleCurrency. Original contributor and license notices are retained in the source repository.") }
             Section("Services & frameworks") {
                 LabeledContent("Reference rates", value: "Frankfurter")

@@ -7,7 +7,7 @@ struct TripPrivacySupportView: View {
     var body: some View {
         List {
             Section("Privacy") {
-                Text("Curran World Time & Exchange Rates stores alarm labels, times, time zones, conversions, notes and selected reference photos on your iPhone. It does not operate its own cloud sync and includes no advertising or analytics SDK.")
+                Text("Curran World Time & Currency stores alarm labels, times, time zones, conversions, notes and selected reference photos on your iPhone. It does not operate its own cloud sync and includes no advertising or analytics SDK.")
                 Text("Saved conversions use iOS file protection. Some files may be included in device backups. Your clock preferences and cities are shared with Curran widgets.")
                 if let url = URL(string: "https://irvineapps.wordpress.com/privacy-policy/") {
                     Button("View privacy policy") { showingPolicy = true }
@@ -30,7 +30,7 @@ struct TripPrivacySupportView: View {
                 Text("Open Saved and swipe left on an entry to delete it. Saved conversions offer Undo for the most recent deletion during the app session. Removing the app removes its local files; backups follow your iPhone's backup settings.")
             }
             Section("Support") {
-                Text("Curran World Time & Exchange Rates is maintained by Irvine Dynamics.")
+                Text("Curran World Time & Currency is maintained by Irvine Dynamics.")
                 Text(verbatim: "Email support: irvineapps[@]mail[.]com")
                     .foregroundStyle(.primary)
                 Text("When reporting a problem, include the version and build from About Curran, your iPhone model and iOS version, what you did, and what you expected. Remove personal information from screenshots.")

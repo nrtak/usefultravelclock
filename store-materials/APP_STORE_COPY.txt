@@ -1,11 +1,11 @@
-Curran World Time & Exchange Rates — English (U.S.) listing copy
+Curran World Time & Currency — English (U.S.) listing copy
 Local branding draft for version 1.2. Short app name: Curran.
 
 NAME
-Curran
+Curran World Time & Currency
 
 SUBTITLE
-World Time & Exchange Rates
+Currency Converter & Scanner
 
 PROMOTIONAL TEXT
 Scan a price tag, add up a shopping list, or check a bill in your own currency. Compare city times and set an alarm for a call home.
@@ -44,7 +44,7 @@ PRIVACY POLICY URL
 https://irvineapps.wordpress.com/privacy-policy/
 
 REVIEW NOTES
-The iPhone icon label is Curran. The full name in About is Curran World Time & Exchange Rates. This build no longer includes WeatherKit, weather forecasts or My Trip. No account is required.
+The iPhone icon label is Curran. The full name in About is Curran World Time & Currency. This build no longer includes WeatherKit, weather forecasts or My Trip. No account is required.
 
 On a fresh install, Currency opens in Convert. Enter an amount on either side. Use Add prices to total multiple items. Scan reads marked prices from the camera or a selected photo. Clocks compares city times. Local offers analog and digital faces and bedside mode. On iOS 26 or later, open Alarms, tap + and choose Tokyo under Time zone to preview a one-time alarm. This iPhone supports local repeats. Permission is requested when enabling an alarm. Manual entry works without camera permission.
 
