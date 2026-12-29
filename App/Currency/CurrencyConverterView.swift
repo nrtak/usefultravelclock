@@ -136,7 +136,8 @@ struct CurrencyConverterView: View {
                 .accessibilityLabel("\(source ? "From" : "To") amount in \(Currency.named(code).name)")
                 if !source {
                     Button {
-                        UIPasteboard.general.string = Currency.named(code).symbol + " " + store.result(for: code) + " " + code
+                        guard let text = store.copyableTarget else { return }
+                        UIPasteboard.general.string = text
                         copiedAmount = true
                     } label: {
                         Image(systemName: copiedAmount ? "checkmark" : "doc.on.doc")

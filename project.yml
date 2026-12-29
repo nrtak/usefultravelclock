@@ -42,12 +42,13 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_CFBundleDisplayName: Timi Clock
         CODE_SIGN_ENTITLEMENTS: UsefulTravelClock/UsefulTravelClock.entitlements
-        INFOPLIST_KEY_NSCameraUsageDescription: Scan prices and text for currency conversion and translation.
+        INFOPLIST_KEY_NSCameraUsageDescription: Scan price tags and receipts for currency conversion.
         INFOPLIST_KEY_NSFaceIDUsageDescription: Unlock Timi Clock with Face ID.
     info:
       path: UsefulTravelClock/Info.plist
       properties:
         CFBundleName: Timi Clock
+        NSAlarmKitUsageDescription: Timi Clock needs permission to ring the alarms you set, including when your iPhone is locked.
         # Encryption is provided by iOS (HTTPS and file protection).
         ITSAppUsesNonExemptEncryption: false
     entitlements:
@@ -109,4 +110,3 @@ schemes:
       config: Debug
     archive:
       config: Release
-

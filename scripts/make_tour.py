@@ -18,10 +18,11 @@ chapters=[
  ('Open a saved entry',['06-saved','06-saved-detail'], 'Open Saved and select the entry to revisit its photo and note.', 'The original amount and dated estimate stay together.', (.40,.32)),
  ('Clocks',['00-home'], 'Tap a clock to choose a city. Use the slider to compare local times.', 'Home and destination show their own local dates.', (.28,.38)),
  ('Compare times',['08-world-now','08-world-compare','08-world-now'], 'Move the slider to compare. Return to now restores live clocks.', 'Zero is centered. Every displayed city shifts together.', (.54,.77)),
- ('Translate',['09-translate','09-translate-result'], 'Choose languages, enter text or a photo, then Translate.', 'Review the result, add a note, and tap Save.', (.46,.52)),
+ ('Local clock',['27-local-clock'], 'Swipe the clock to change faces.', 'Use the moon for bedside mode.', (.45,.32)),
+ ('Alarms',['28-alarms','28-city-alarm'], 'Choose a city and its local time.', 'Check both dates before saving your alarm.', (.5,.42)),
  ('Reorder cities and tabs',['13-reorder'], 'Hold an extra city or a bottom tab. Drag it, then tap Done.', 'Home and Destination remain the two main clock cards.', (.50,.94)),
  ('Settings',['15-settings','15-settings-help'], 'Choose appearance and clock options. Enable Lock app if wanted.', 'Open Help & about for the app guide and version.', (.52,.43)),
- ('Before you go offline',['16-offline'], 'Refresh exchange rates. Prepare your translation languages online.', 'Saved entries and clocks work offline.', (.48,.55)),
+ ('Before you go offline',['16-offline'], 'Refresh exchange rates.', 'Saved entries and clocks work offline.', (.48,.55)),
 ]
 images={name:Image.open(SCREENS/(name+'.png')).convert('RGB') for _,names,*_ in chapters for name in names}
 def draw_hand(im,x,y,t):

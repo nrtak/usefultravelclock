@@ -52,7 +52,8 @@ extension City {
     }
 }
 
-let cities: [City] = [
+let cities: [City] = primaryCities + additionalClockCities(excluding: primaryCities)
+private let primaryCities: [City] = [
     City(id: "nyc", name: "New York City", country: "USA", region: "NY", timeZoneID: "America/New_York", codes: ["JFK", "LGA", "EWR", "NYC"], aliases: ["New York"]),
     City(id: "lon", name: "London", country: "United Kingdom", timeZoneID: "Europe/London", codes: ["LHR", "LGW", "LCY", "STN", "LON"]),
     City(id: "mil", name: "Milan", country: "Italy", timeZoneID: "Europe/Rome", codes: ["MXP", "LIN", "BGY", "MIL"]),

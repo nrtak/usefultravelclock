@@ -8,10 +8,10 @@ SUBTITLE
 Currency Converter & Scanner
 
 PROMOTIONAL TEXT
-Scan a price tag, add up a shopping list, or check a bill in your own currency. Compare city times and translate menus in the same app.
+Scan a price tag, add up a shopping list, or check a bill in your own currency. Compare city times and set an alarm for a call home.
 
 DESCRIPTION
-How much is that in your currency? Enter a price, scan a tag, or add up several items before you pay. Timi Clock also helps you find a good time to call home and translate signs and menus.
+How much is that in your currency? Enter a price, scan a tag, or add up several items before you pay. Timi Clock also helps you find a good time to call home and set an alarm for that time.
 
 CONVERT PRICES
 Choose two currencies and enter an amount on either side. Swap them with a tap. Check the rate date and use saved rates offline.
@@ -22,20 +22,20 @@ Total several prices and subtract discounts. Scan marked prices with a supported
 COMPARE TIMES
 See your home and destination clocks together. Move the time slider to compare local dates and times across your saved cities.
 
-TRANSLATE AND SAVE
-Translate entered text or text recognized from a camera or photo using supported Apple language pairs. Save useful translations with a title, notes and a reference image. Prepare supported languages while connected for offline translation.
+SET A CITY ALARM
+Pick a city and set the time there. See when it rings on your iPhone, even if the dates differ. City alarms ring once. Local alarms can repeat on the days you choose. Alarms require iOS 26 or later and permission to ring.
 
 No app account is required. Timi Clock does not provide its own cloud synchronization. Optional app lock uses your iPhone's authentication; widgets are outside app lock.
 
-Currency conversions are estimates based on dated reference rates. Bank rates and fees may differ. Updating exchange rates and downloading translation languages require an internet connection. Camera scanning depends on device support and permission.
+Currency conversions are estimates based on dated reference rates. Bank rates and fees may differ. Updating exchange rates requires an internet connection. Camera scanning depends on device support and permission.
 
 Support: irvineapps[@]mail[.]com
 
 KEYWORDS
-world,time zone,converter,exchange,currency,translate,offline,travel,clocks
+world,time zone,converter,exchange,currency,alarm,offline,travel,clocks
 
 WHAT'S NEW — use if Apple requests update notes
-Currency now opens first by default. Convert prices, add up items or scan a price tag. Switch to Clocks to compare city times or Translate to save phrases.
+Currency now opens first by default. Convert prices, add up items or scan a price tag. Switch to Clocks to compare city times or Alarms to schedule a call.
 
 SUPPORT URL
 https://irvineapps.wordpress.com/feedback/
@@ -46,6 +46,6 @@ https://irvineapps.wordpress.com/privacy-policy/
 REVIEW NOTES
 The App Store name is Timi World Clock & Utilities. The iPhone icon label is Timi Clock. This build no longer includes WeatherKit, weather forecasts or My Trip. No account is required.
 
-On a fresh install, Currency opens in Convert. Enter an amount on either side. Use Add prices to total multiple items. Scan reads marked prices from the camera or a selected photo. Clocks compares city times. Translate supports text, camera and photos. Some languages need a download. Manual entry works without camera permission.
+On a fresh install, Currency opens in Convert. Enter an amount on either side. Use Add prices to total multiple items. Scan reads marked prices from the camera or a selected photo. Clocks compares city times. Local offers analog and digital faces and bedside mode. On iOS 26 or later, open Alarms, tap + and choose Tokyo under Time zone to preview a one-time alarm. This iPhone supports local repeats. Permission is requested when enabling an alarm. Manual entry works without camera permission.
 
 Open Settings > Privacy & security > Privacy & support > View privacy policy to read the full policy.

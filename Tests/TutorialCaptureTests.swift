@@ -10,7 +10,7 @@ final class TutorialCaptureTests: XCTestCase {
         let suite = "TutorialCaptures-\(UUID().uuidString)"
         let preferences = try XCTUnwrap(UserDefaults(suiteName: suite))
         let standard = UserDefaults.standard
-        let keys = ["travel-destination", "trip-tab-order", "trip-tab-order-v2", "trip-tab-order-v3", "trip-tab-order-v4", "trip-tab-order-v5", "trip-clock-home-sections", "trip-translation-source", "trip-translation-target"]
+        let keys = ["travel-destination", "trip-tab-order", "trip-tab-order-v2", "trip-tab-order-v3", "trip-tab-order-v4", "trip-tab-order-v5", "trip-clock-home-sections", "trip-tab-order-v6", "timi-clock-mode"]
         let old = keys.map { standard.object(forKey: $0) }
         let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
         try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
@@ -23,7 +23,6 @@ final class TutorialCaptureTests: XCTestCase {
         }
         let bundle = Bundle(for: Self.self)
         let menu = try Data(contentsOf: XCTUnwrap(bundle.url(forResource: "cafe-menu", withExtension: "jpg")))
-        let sign = try Data(contentsOf: XCTUnwrap(bundle.url(forResource: "station-sign", withExtension: "jpg")))
         let now = Date()
         let rates = RateSnapshot(fetchedAt: now, rows: [Rate(date: "2026-10-05", base: "USD", quote: "JPY", rate: 150)])
         let ratesURL = temporary.appendingPathComponent("rates.json")
@@ -44,17 +43,16 @@ final class TutorialCaptureTests: XCTestCase {
         clock.cityIDs = [la.id, tokyo.id] + ["London", "Melbourne", "Paris"].compactMap { name in clock.allCities.first { $0.name == name }?.id }
         standard.set(tokyo.id, forKey: "travel-destination")
         standard.set(HomeSection.defaults, forKey: "trip-clock-home-sections")
-        standard.set(DashboardTab.defaults, forKey: "trip-tab-order-v5")
-        standard.set("ja", forKey: "trip-translation-source")
-        standard.set("en", forKey: "trip-translation-target")
-        let translations = TranslationStore(directory: temporary.appendingPathComponent("Trip"))
+        standard.set(DashboardTab.defaults, forKey: "trip-tab-order-v6")
+        standard.set(ClockMode.world.rawValue, forKey: "timi-clock-mode")
+        let calico = CalicoStore(file: temporary.appendingPathComponent("calico.json"))
         TripConnectionStore.shared.setTutorialOffline(true)
         let lock = TripAppLock(defaults: preferences)
         func screen<V: View>(_ name: String, _ view: V, bottom: Bool = false) async throws {
-            try await capture(name, view: view.environmentObject(clock).environmentObject(translations).environmentObject(lock).environment(\.scenePhase, .active).preferredColorScheme(.light), bottom: bottom)
+            try await capture(name, view: view.environmentObject(clock).environmentObject(calico).environmentObject(lock).environment(\.scenePhase, .active).preferredColorScheme(.light), bottom: bottom)
         }
         func dashboard(tab: DashboardTab, shift: Double = 0, reorder: Bool = false) -> TravelDashboard {
-            TravelDashboard(tutorialCurrency: converter, selected: tab, translations: translations, shift: shift, reordering: reorder)
+            TravelDashboard(tutorialCurrency: converter, selected: tab, shift: shift, reordering: reorder)
         }
         try await screen("00-home", dashboard(tab: .home))
         try await screen("01-currency", dashboard(tab: .currency))
@@ -84,8 +82,6 @@ final class TutorialCaptureTests: XCTestCase {
         try await screen("06-saved-detail", TutorialSavedViews.detail(savedItem, photoURL: saved.photoURL(for: savedItem)))
         try await screen("08-world-now", dashboard(tab: .home))
         try await screen("08-world-compare", dashboard(tab: .home, shift: 3))
-        try await screen("09-translate", NavigationStack { TripTranslateView(tutorialPhoto: sign, completed: false).navigationTitle("Translate") })
-        try await screen("09-translate-result", NavigationStack { TripTranslateView(tutorialPhoto: sign, completed: true).navigationTitle("Translate") }, bottom: true)
         try await screen("13-reorder", dashboard(tab: .home, reorder: true))
         try await screen("15-settings", TripSettingsView())
         try await screen("15-settings-help", TripSettingsView(), bottom: true)
@@ -95,7 +91,16 @@ final class TutorialCaptureTests: XCTestCase {
         try await screen("24-app-guide", NavigationStack { TripGettingStartedView() })
         try await screen("25-privacy-support", NavigationStack { TripPrivacySupportView() })
         try await screen("26-guide-largest-text", NavigationStack { TripGettingStartedView() }.environment(\.dynamicTypeSize, .accessibility5))
-        try await screen("28-translate-tab", dashboard(tab: .translate))
+        standard.set(ClockMode.local.rawValue, forKey: "timi-clock-mode")
+        try await screen("27-local-clock", dashboard(tab: .home))
+        if #available(iOS 26.0, *) {
+            try await screen("28-alarms", dashboard(tab: .alarms))
+            var japan = Wake(name: "Call Japan", hour: 17, minute: 0)
+            japan.zoneID = "Asia/Tokyo"
+            japan.zoneName = "Tokyo"
+            try await screen("28-city-alarm", AlarmEditor(draft: japan))
+        }
+        standard.set(ClockMode.world.rawValue, forKey: "timi-clock-mode")
         try await screen("29-time-large-text", dashboard(tab: .home).environment(\.dynamicTypeSize, .accessibility3))
         try await screen("30-time-dark", dashboard(tab: .home).environment(\.colorScheme, .dark))
         try await screen("31-time-largest-text", dashboard(tab: .home).environment(\.dynamicTypeSize, .accessibility5))
@@ -144,4 +149,3 @@ final class TutorialCaptureTests: XCTestCase {
         XCTAssertGreaterThan(png.count, 10000, "Capture should contain the rendered app screen")
     }
 }
-

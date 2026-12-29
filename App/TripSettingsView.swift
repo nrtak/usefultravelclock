@@ -3,6 +3,7 @@ import UIKit
 struct TripSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var clock: UsefulTravelClockStore
+    @EnvironmentObject private var calico: CalicoStore
     @EnvironmentObject private var appLock: TripAppLock
     @AppStorage("trip-home-color") private var home = "EAF4ED"
     @AppStorage("trip-destination-color") private var destination = "EAF1FC"
@@ -41,12 +42,21 @@ struct TripSettingsView: View {
                     NavigationLink { DashboardTabSettings() } label: { Label("Bottom tabs", systemImage: "square.grid.2x2") }
                 } label: { Label("Appearance", systemImage: "paintpalette") }
                 DisclosureGroup {
+                    NavigationLink { Form { ClockAppearanceSettings() }.navigationTitle("Local clock") } label: {
+                        Label("Local clock face", systemImage: "clock")
+                    }
+                    if #available(iOS 26.0, *) {
+                        Toggle("Confirm disabling repeating alarms", isOn: Binding(
+                            get: { calico.data.confirmOff == true },
+                            set: { calico.data.confirmOff = $0; calico.persist() }
+                        ))
+                    }
                     NavigationLink { HomeLayoutList(savedSections: $homeSections) } label: {
-                        Label("Clock layout", systemImage: "rectangle.3.group")
+                        Label("World clock layout", systemImage: "rectangle.3.group")
                     }
                     Toggle("24-hour time", isOn: $clock.use24)
-                    Toggle("Analog clocks", isOn: $clock.showAnalog)
-                    Toggle("Date", isOn: $clock.showDate)
+                    Toggle("World analog clocks", isOn: $clock.showAnalog)
+                    Toggle("World clock dates", isOn: $clock.showDate)
                     Toggle("Day of the week", isOn: $clock.showWeekday)
                     Toggle("Time difference", isOn: $clock.showDifference)
                     Picker("Home location", selection: $clock.homeMode) {
@@ -127,11 +137,11 @@ private struct TripCreditsView: View {
     var body: some View {
         List {
             Section("Installed app") { LabeledContent("App", value: "Timi World Clock & Utilities"); LabeledContent("Version", value: TripAppInformation.version); LabeledContent("Build", value: TripAppInformation.build); LabeledContent("Developer", value: "Irvine Dynamics"); Text("© 2026 Irvine Dynamics").font(.subheadline) }
-            Section("Project foundations") { Text("Clock and currency tools build on UsefulTravelClock and SimpleCurrency. Original contributor and license notices are retained in the source repository.") }
+            Section("Project foundations") { Text("Clock, alarm and currency tools build on Calico Clock, UsefulTravelClock and SimpleCurrency. Original contributor and license notices are retained in the source repository.") }
             Section("Services & frameworks") {
                 LabeledContent("Reference rates", value: "Frankfurter")
                 LabeledContent("Text recognition", value: "Apple Vision & VisionKit")
-                LabeledContent("Translation", value: "Apple Translation")
+                if #available(iOS 26.0, *) { LabeledContent("Alarms", value: "Apple AlarmKit") }
             }
         }.navigationTitle("About Timi Clock").navigationBarTitleDisplayMode(.inline)
     }

@@ -206,11 +206,6 @@ struct TripNavigationButton: View {
     }
 }
 
-// Buttons allow the selected Photo segment to open the picker again.
-enum TranslationMode: String, CaseIterable {
-    case text = "Text", live = "Camera", photo = "Photo"
-}
-
 struct TripModeBar<Mode: Hashable & RawRepresentable>: View where Mode.RawValue == String {
     let modes: [Mode]
     let selection: Mode

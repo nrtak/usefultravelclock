@@ -2,15 +2,16 @@ import SwiftUI
 import UIKit
 
 enum DashboardTab: Int, CaseIterable, Identifiable {
-    // Keep surviving tab IDs stable across upgrades.
-    case currency = 5, home = 0, translate = 4
+    // Retired IDs 1–4 must never reopen a different feature.
+    case currency = 5, home = 0, alarms = 6
     var id: Int { rawValue }
     static let defaults = encode(allCases)
 
-    // Only upgrade the old default once. A later manual reorder must stick.
-    static func upgradedOrder(_ previous: String) -> String {
-        let items = decode(previous)
-        return items == [.home, .currency, .translate] ? defaults : encode(items)
+    static func upgradedOrder(_ previous: String, preserveOrder: Bool = false) -> String {
+        var items = decode(previous)
+        if !preserveOrder && items == [.home, .currency] { items = [.currency, .home] }
+        if !items.contains(.alarms) { items.append(.alarms) }
+        return encode(items)
     }
 
     static func selection(in order: String, current: Int?) -> Int {
@@ -19,32 +20,14 @@ enum DashboardTab: Int, CaseIterable, Identifiable {
     }
 
     var title: String {
-        switch self { case .home: return "Clocks"; case .currency: return "Currency"; case .translate: return "Translate" }
+        switch self { case .home: return "Clocks"; case .currency: return "Currency"; case .alarms: return "Alarms" }
     }
     var symbol: String {
-        switch self { case .home: return "clock"; case .currency: return "banknote"; case .translate: return "character.bubble" }
-    }
-    static func migratingLegacy(_ saved: String) -> String {
-        var seen = Set<Int>()
-        let old = saved.split(separator: ",").compactMap { Int($0) }
-            .filter { (0...2).contains($0) && seen.insert($0).inserted }
-        guard !old.isEmpty, old != [0, 1, 2] else { return defaults }
-        let items = old.flatMap { id -> [Self] in
-            switch id {
-            case 0: return [.home]
-            case 1 where old.contains(2): return []
-            default: return old.contains(0) ? [.translate] : [.home, .translate]
-            }
-        }
-        if old == [0] { return defaults }
-        return encode(items)
+        switch self { case .home: return "clock"; case .currency: return "banknote"; case .alarms: return "alarm" }
     }
     static func addingCurrency(to saved: String) -> String {
         var items = decode(saved)
-        if !items.contains(.currency) {
-            let position = items.firstIndex(of: .home).map { $0 + 1 } ?? 0
-            items.insert(.currency, at: position)
-        }
+        if !items.contains(.currency) { items.insert(.currency, at: 0) }
         return upgradedOrder(encode(items))
     }
     static func decode(_ saved: String) -> [Self] {
@@ -177,7 +160,7 @@ struct DashboardTabEditor: View {
 }
 
 struct DashboardTabSettings: View {
-    @AppStorage("trip-tab-order-v5") private var savedTabs = DashboardTab.defaults
+    @AppStorage("trip-tab-order-v6") private var savedTabs = DashboardTab.defaults
     private var tabs: [DashboardTab] { DashboardTab.decode(savedTabs) }
     var body: some View {
         List {

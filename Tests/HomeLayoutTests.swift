@@ -19,22 +19,9 @@ final class HomeLayoutTests: XCTestCase {
         }
     }
 
-    func testCompactEnglishNameKeepsRegionalChoicesDistinct() {
-        let locale = Locale(identifier: "en_US")
-        for code in ["en", "en-Latn", "en_Latn"] {
-            XCTAssertEqual(TranslationLanguageLabel.compactName(code, locale: locale), "English")
-            XCTAssertTrue(TranslationLanguageLabel.name(code, locale: locale).hasSuffix(" (General)"))
-        }
-        for code in ["en-GB", "ja", "pt-BR"] {
-            XCTAssertEqual(TranslationLanguageLabel.compactName(code, locale: locale),
-                           TranslationLanguageLabel.name(code, locale: locale))
-        }
-    }
-
     @MainActor func testCameraControlsFitNarrowCardsInDarkMode() {
         for size in [DynamicTypeSize.large, .xxLarge, .accessibility5] {
             let controls = VStack {
-                TripModeBar(modes: TranslationMode.allCases, selection: .text) { _ in }
                 TripModeBar(modes: CurrencyMode.allCases, selection: .prices) { _ in }
                 ScanActions(paused: false, busy: false, togglePause: {}, restart: {})
             }.environment(\.dynamicTypeSize, size).environment(\.colorScheme, .dark)

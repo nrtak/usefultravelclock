@@ -1,21 +1,23 @@
 import SwiftUI
 import UIKit
+import AlarmKit
 
 struct TravelDashboard: View {
     @ObservedObject var currency: ConverterStore
     @EnvironmentObject private var clock: UsefulTravelClockStore
     @StateObject private var savedConversions = SavedConversions()
-    @StateObject private var translations = TranslationStore()
+    @EnvironmentObject private var calico: CalicoStore
+    @AppStorage("timi-clock-mode") private var clockMode = ClockMode.local
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("travel-destination") private var destinationID = "tyo"
     @Binding var sessionTab: Int?
     @AppStorage("trip-clock-home-sections") private var savedHomeSections = HomeSection.defaults
-    @AppStorage("trip-tab-order") private var legacySavedTabs = "0,1,2"
     @AppStorage("trip-tab-order-v2") private var previousTabs = ""
     @AppStorage("trip-tab-order-v3") private var previousFourTabs = ""
     @AppStorage("trip-tab-order-v4") private var previousThreeTabs = ""
-    @AppStorage("trip-tab-order-v5") private var savedTabs = ""
+    @AppStorage("trip-tab-order-v5") private var previousCurrencyTabs = ""
+    @AppStorage("trip-tab-order-v6") private var savedTabs = ""
     @State private var editingTabs = false
     @ScaledMetric(relativeTo: .title2) private var comparisonTimeWidth: CGFloat = 110
     @State private var editingCities = false
@@ -30,9 +32,11 @@ struct TravelDashboard: View {
     private var destination: City? { clock.allCities.first { $0.id == destinationID } }
     private var effectiveTabOrder: String {
         if !savedTabs.isEmpty { return savedTabs }
+        if !previousCurrencyTabs.isEmpty {
+            return DashboardTab.upgradedOrder(previousCurrencyTabs, preserveOrder: true)
+        }
         if !previousThreeTabs.isEmpty { return DashboardTab.upgradedOrder(previousThreeTabs) }
-        let previous = previousTabs.isEmpty ? DashboardTab.migratingLegacy(legacySavedTabs) : previousTabs
-        return DashboardTab.addingCurrency(to: previousFourTabs.isEmpty ? previous : previousFourTabs)
+        return DashboardTab.addingCurrency(to: previousFourTabs.isEmpty ? previousTabs : previousFourTabs)
     }
     private var selectedTab: Int {
         DashboardTab.selection(in: effectiveTabOrder, current: sessionTab)
@@ -93,7 +97,23 @@ struct TravelDashboard: View {
         .onChange(of: phase) { _, value in
             if value == .background { editingTabs = false; picker = nil; shift = 0; editingCities = false }
         }
-        .environmentObject(translations)
+        .onChange(of: clockMode) { _, _ in shift = 0; editingCities = false }
+        .fullScreenCover(item: $calico.stage) { mode in ClockStage(bedside: mode == .bedside) }
+        .task(id: phase) {
+            guard phase == .active else {
+                if phase == .background { calico.stage = nil }
+                return
+            }
+            calico.retryStorage()
+            if #available(iOS 26.0, *) {
+                calico.synchronizeAlarms()
+                await calico.updateLegacyWakeSound()
+                for await _ in AlarmManager.shared.alarmUpdates {
+                    if Task.isCancelled { break }
+                    calico.synchronizeAlarms()
+                }
+            }
+        }
     }
 
     private func tabContent(_ item: DashboardTab) -> some View {
@@ -102,24 +122,37 @@ struct TravelDashboard: View {
             Group {
                 switch item {
                 case .home:
-                    homeClocks
+                    VStack(spacing: 0) {
+                        TripModeBar(modes: ClockMode.allCases, selection: clockMode) { clockMode = $0 }
+                            .padding(.horizontal, 12).padding(.top, 6)
+                        if clockMode == .world {
+                            homeClocks
+                        } else if selectedTab == item.rawValue && phase != .background && calico.stage == nil {
+                            LocalClockDashboard { picker = "local" }
+                        }
+                    }
                 case .currency:
                     CurrencyConverterView(store: currency, saved: savedConversions, active: active) {
                         showingSaved = true
                     }
-                case .translate:
-                    TripTranslateView(active: active)
+                case .alarms:
+                    if #available(iOS 26.0, *) {
+                        AlarmDashboard()
+                    } else {
+                        ContentUnavailableView("Alarms require iOS 26", systemImage: "alarm",
+                            description: Text("Update iOS to use system alarms. Currency and Clocks are still available."))
+                    }
                 }
             }
             .navigationTitle(item.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { showingSaved = true } label: {
-                        Label("Saved", systemImage: "bookmark")
-                            .labelStyle(.titleAndIcon)
-                            .lineLimit(1)
-                    }.tripToolbarButtonStyle()
+                if item == .currency {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { showingSaved = true } label: {
+                            Label("Saved", systemImage: "bookmark").labelStyle(.titleAndIcon).lineLimit(1)
+                        }.tripToolbarButtonStyle()
+                    }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { settings = true } label: { Image(systemName: "gearshape") }
@@ -128,10 +161,12 @@ struct TravelDashboard: View {
             }
         }
     }
-    private var hasModal: Bool { picker != nil || showingSaved || settings || customizingHome || customizingTabs }
+    private var hasModal: Bool { calico.stage != nil || picker != nil || showingSaved || settings || customizingHome || customizingTabs }
     private var cityPicker: some View {
         TripCityPicker { city in
-            if picker == "home" {
+            if picker == "local" {
+                if let error = clock.addLocalCity(city) { return error }
+            } else if picker == "home" {
                 clock.edit { clock.homeMode = .manual; clock.homeCityID = city.id }
             } else if picker == "add" {
                 if city.id == destinationID || (clock.homeMode == .manual && city.id == clock.homeCityID) || clock.cityIDs.contains(city.id) {
@@ -439,9 +474,8 @@ struct TripCityPicker: View {
 
 #if DEBUG
 extension TravelDashboard {
-    init(tutorialCurrency currency: ConverterStore, selected: DashboardTab, translations: TranslationStore, shift: Double = 0, reordering: Bool = false) {
+    init(tutorialCurrency currency: ConverterStore, selected: DashboardTab, shift: Double = 0, reordering: Bool = false) {
         self.init(currency: currency, sessionTab: .constant(selected.rawValue))
-        _translations = StateObject(wrappedValue: translations)
         _shift = State(initialValue: shift)
         _editingCities = State(initialValue: reordering)
     }

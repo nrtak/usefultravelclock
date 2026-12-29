@@ -5,6 +5,7 @@ import UserNotifications
 struct TravelToolsApp: App {
     @StateObject private var currency = ConverterStore()
     @StateObject private var clock = UsefulTravelClockStore()
+    @StateObject private var calico = CalicoStore()
     @StateObject private var appLock = TripAppLock()
     @State private var sessionTab: Int?
     var body: some Scene {
@@ -19,8 +20,9 @@ struct TravelToolsApp: App {
                 }
                 .environmentObject(appLock)
                 .environmentObject(clock)
+                .environmentObject(calico)
+                .environment(\.calicoColors, CalicoColors.named(calico.data.accentName))
                 .preferredColorScheme(clock.preferredColorScheme)
         }
     }
 }
-

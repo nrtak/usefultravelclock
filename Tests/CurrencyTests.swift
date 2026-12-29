@@ -161,6 +161,23 @@ final class CurrencyTests: XCTestCase {
         XCTAssertEqual(restored.amount, raw)
     }
 
+    @MainActor
+    func testCopyMatchesTargetBeforeAndAfterSwapping() throws {
+        let suite = "CurrencyCopy-\(UUID().uuidString)"
+        let preferences = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { preferences.removePersistentDomain(forName: suite) }
+        let store = ConverterStore(preferences: preferences, isOffline: { true })
+        store.source = "EUR"
+        store.target = "USD"
+        let raw = ItemAmounts.editable(try XCTUnwrap(Decimal(string: "12345.6789")))
+        store.edit(raw, side: .target)
+        XCTAssertEqual(store.copyableTarget, Currency.named("USD").symbol + " " + Amount.groupedInput(raw) + " USD")
+        store.swap()
+        XCTAssertEqual(store.copyableTarget, Currency.named("EUR").symbol + " " + store.fieldText(for: .target, focused: false) + " EUR")
+        store.edit("", side: .target)
+        XCTAssertNil(store.copyableTarget)
+    }
+
     func testRoundingForCurrencyMinorUnits() {
         let us = Locale(identifier: "en_US")
         XCTAssertEqual(Amount.format(Decimal(string: "12.345")!, currency: .named("USD"), locale: us), "12.35")
