@@ -20,15 +20,19 @@ final class HomeLayoutTests: XCTestCase {
     }
 
     @MainActor func testCameraControlsFitNarrowCardsInDarkMode() {
+        // Each control needs its own usable touch height. Summing heights let
+        // one tall control mask a collapsed row, and depended on a retired tab.
         for size in [DynamicTypeSize.large, .xxLarge, .accessibility5] {
-            let controls = VStack {
-                TripModeBar(modes: CurrencyMode.allCases, selection: .prices) { _ in }
-                ScanActions(paused: false, busy: false, togglePause: {}, restart: {})
-            }.environment(\.dynamicTypeSize, size).environment(\.colorScheme, .dark)
-            let controller = UIHostingController(rootView: controls)
-            let measured = controller.sizeThatFits(in: CGSize(width: 272, height: 2200))
-            XCTAssertLessThanOrEqual(measured.width, 273)
-            XCTAssertGreaterThanOrEqual(measured.height, 120)
+            let modes = TripModeBar(modes: CurrencyMode.allCases, selection: .scan) { _ in }
+            let clocks = TripModeBar(modes: ClockMode.allCases, selection: .world) { _ in }
+            let actions = ScanActions(paused: false, busy: false, togglePause: {}, restart: {})
+            for (label, row) in [("Currency", AnyView(modes)), ("Clocks", AnyView(clocks)), ("Scan", AnyView(actions))] {
+                let controls = row.environment(\.dynamicTypeSize, size).environment(\.colorScheme, .dark)
+                let controller = UIHostingController(rootView: controls)
+                let measured = controller.sizeThatFits(in: CGSize(width: 272, height: 2200))
+                XCTAssertLessThanOrEqual(measured.width, 273, "\(label) at \(size)")
+                XCTAssertGreaterThanOrEqual(measured.height, 44, "\(label) at \(size)")
+            }
         }
     }
 
