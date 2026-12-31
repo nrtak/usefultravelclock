@@ -27,7 +27,9 @@ struct TravelDashboard: View {
     @State private var picker: String?
     @State private var settings = false
     @State private var showingSaved = false
-    @State private var shift: Double = 0
+    @State private var comparison = ClockComparisonSession()
+    private var shift: Double { comparison.hours }
+    @State private var comparisonAlarm: Wake?
     @State private var moreCitiesBelow = false
     private var destination: City? { clock.allCities.first { $0.id == destinationID } }
     private var effectiveTabOrder: String {
@@ -65,7 +67,7 @@ struct TravelDashboard: View {
             }
         }
         .tripNavigationAppearance()
-        .tint(.sapphire)
+        .tint(.curranAccent)
         .overlay { if phase != .active { Color(.systemBackground).ignoresSafeArea().overlay(Label("Curran", systemImage: "lock").font(.title)) } }
         .sheet(isPresented: Binding(get: { picker != nil }, set: { if !$0 { picker = nil } })) { cityPicker }
         .sheet(isPresented: $customizingHome) { HomeCustomizationView(savedSections: $savedHomeSections) }
@@ -81,6 +83,11 @@ struct TravelDashboard: View {
                 .onAppear { savedConversions.clearSaveNotice() }
         }
         .sheet(isPresented: $settings) { TripSettingsView() }
+        .sheet(item: $comparisonAlarm) { alarm in
+            if #available(iOS 26.0, *) {
+                AlarmEditor(draft: alarm).buttonStyle(.automatic)
+            }
+        }
         .onAppear {
             let selection = selectedTab
             if savedTabs.isEmpty { savedTabs = effectiveTabOrder }
@@ -93,11 +100,15 @@ struct TravelDashboard: View {
                 if phase == .active && !hasModal { customizingTabs = true }
             }
         }
-        .onChange(of: sessionTab) { _, _ in shift = 0; editingCities = false }
+        .onChange(of: sessionTab) { _, _ in resetComparison() }
         .onChange(of: phase) { _, value in
-            if value == .background { editingTabs = false; picker = nil; shift = 0; editingCities = false }
+            if value == .background { editingTabs = false; picker = nil; resetComparison() }
+            if value == .inactive { comparison.interruptInteractions() }
+            if value == .active { comparison.expireIfNeeded() }
         }
-        .onChange(of: clockMode) { _, _ in shift = 0; editingCities = false }
+        .onChange(of: clockMode) { _, _ in resetComparison() }
+        .onChange(of: savedHomeSections) { _, _ in resetComparison() }
+        .onChange(of: editingCities) { _, editing in if editing { comparison.preview(nil) } }
         .fullScreenCover(item: $calico.stage) { mode in ClockStage(bedside: mode == .bedside) }
         .task(id: phase) {
             guard phase == .active else {
@@ -116,6 +127,11 @@ struct TravelDashboard: View {
         }
     }
 
+    private func resetComparison() {
+        comparison.reset()
+        editingCities = false
+    }
+
     private func tabContent(_ item: DashboardTab) -> some View {
         let active = phase == .active && selectedTab == item.rawValue && !hasModal && !editingTabs
         return NavigationStack {
@@ -128,7 +144,7 @@ struct TravelDashboard: View {
                         if clockMode == .world {
                             homeClocks
                         } else if selectedTab == item.rawValue && phase != .background && calico.stage == nil {
-                            LocalClockDashboard { picker = "local" }
+                            LocalClockDashboard(active: active)
                         }
                     }
                 case .currency:
@@ -144,6 +160,7 @@ struct TravelDashboard: View {
                     }
                 }
             }
+            .background { CurranShoreline() }
             .navigationTitle(item.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -161,39 +178,40 @@ struct TravelDashboard: View {
             }
         }
     }
-    private var hasModal: Bool { calico.stage != nil || picker != nil || showingSaved || settings || customizingHome || customizingTabs }
+    private var hasModal: Bool { calico.stage != nil || picker != nil || comparisonAlarm != nil || showingSaved || settings || customizingHome || customizingTabs }
     private var cityPicker: some View {
         TripCityPicker { city in
-            if picker == "local" {
-                if let error = clock.addLocalCity(city) { return error }
-            } else if picker == "home" {
+            if picker == "home" {
                 clock.edit { clock.homeMode = .manual; clock.homeCityID = city.id }
             } else if picker == "add" {
-                if city.id == destinationID || (clock.homeMode == .manual && city.id == clock.homeCityID) || clock.cityIDs.contains(city.id) {
+                if worldPairVisible && (city.id == destinationID || (clock.homeMode == .manual && city.id == clock.homeCityID)) {
                     return "This city is already shown. Choose another city."
                 }
-                guard clock.cityIDs.count < UsefulTravelClockStore.maxCities else {
-                    return "Your saved city list is full. Remove a city before adding another."
-                }
-                clock.toggleCity(city.id)
+                if let error = clock.addLocalCity(city) { return error }
             } else if let selection = picker, selection.hasPrefix("city:") {
                 let previous = String(selection.dropFirst(5))
-                if city.id != previous && !clock.replaceComparisonCity(previous, with: city.id, destinationID: destinationID) {
+                if city.id != previous && !clock.replaceComparisonCity(previous, with: city.id, destinationID: visibleDestinationID) {
                     return "This city is already shown or is no longer available to change. Choose another city."
                 }
             } else { destinationID = city.id }
+            comparison.preview(nil)
             picker = nil
             return nil
         }
     }
 
     @Environment(\.dynamicTypeSize) private var typeSize
-    private var comparisonCities: [City] {
-        clock.comparisonCities(destinationID: destinationID)
+    private var worldPairVisible: Bool { HomeSection.decode(savedHomeSections).contains(.clocks) }
+    private var visibleDestinationID: String? { worldPairVisible ? destinationID : nil }
+    private var worldCities: WorldCityPreview {
+        WorldCityPreview(destination: worldPairVisible ? destination : nil,
+                         others: clock.comparisonCities(destinationID: visibleDestinationID),
+                         selectedID: editingCities ? nil : comparison.previewID)
     }
+    private var comparisonCities: [City] { worldCities.others }
     private var homeClocks: some View {
         TripVisibleTimeline(enabled: phase == .active && selectedTab == DashboardTab.home.rawValue && !hasModal && !editingTabs) { context in
-            let date = context.date.addingTimeInterval(shift * 3600)
+            let date = ClockComparison(reference: context.date, hours: shift).selected
             let width = typeSize < .xxLarge ? alignedComparisonTimeWidth(at: date) : comparisonTimeWidth
             let sections = HomeSection.decode(savedHomeSections)
             GeometryReader { geometry in
@@ -209,18 +227,29 @@ struct TravelDashboard: View {
                     ScrollView {
                         clockSections(sections, at: date, timeWidth: width, scrollCities: false)
                     }
+                    .onScrollPhaseChange { _, value in comparison.setScrolling(value != .idle) }
                 } else {
                     clockSections(sections, at: date, timeWidth: width, scrollCities: true)
                 }
             }
-            .background(Color(.systemGroupedBackground))
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !sections.isEmpty {
                     comparisonControls(at: date).padding(.horizontal, 12).padding(.vertical, 6)
                         .background(.regularMaterial)
                 }
             }
-        }.navigationBarTitleDisplayMode(.inline)
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: hasModal) { _, presented in
+            if presented { comparison.interruptInteractions() }
+        }
+        .onChange(of: typeSize) { _, _ in comparison.interruptInteractions() }
+        .task(id: comparison.deadline) {
+            guard let deadline = comparison.deadline else { return }
+            do { try await ContinuousClock().sleep(until: deadline) }
+            catch { return }
+            comparison.expireIfNeeded()
+        }
     }
 
     private func clockSections(_ sections: [HomeSection], at date: Date, timeWidth: CGFloat, scrollCities: Bool) -> some View {
@@ -228,12 +257,13 @@ struct TravelDashboard: View {
             ForEach(sections) { section in
                 switch section {
                 case .clocks:
-                    HomeClockPair(date: date, destination: destination, comparing: shift != 0) { picker = $0 }
+                    HomeClockPair(date: date, destination: worldCities.destination, comparing: shift != 0) { picker = $0 }
                         .contextMenu { Button("Clock layout") { customizingHome = true } }
                 case .cities:
                     if scrollCities {
                         ScrollView { otherCities(at: date, timeWidth: timeWidth) }
                             .scrollBounceBehavior(.basedOnSize)
+                            .onScrollPhaseChange { _, value in comparison.setScrolling(value != .idle, in: .cities) }
                             .onScrollGeometryChange(for: Bool.self) { geometry in
                                 geometry.visibleRect.maxY + 1 < geometry.contentSize.height
                             } action: { _, hasMore in
@@ -259,14 +289,14 @@ struct TravelDashboard: View {
     private func otherCities(at date: Date, timeWidth: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Other cities").font(.headline).accessibilityAddTraits(.isHeader)
+                Text(worldPairVisible ? "Other cities" : "Cities").font(.headline).accessibilityAddTraits(.isHeader)
                     .contextMenu { Button("Clock layout") { customizingHome = true } }
                 Spacer(minLength: 8)
                 Button { picker = "add" } label: {
                     Image(systemName: "plus.circle.fill").font(.title2)
                         .symbolRenderingMode(.hierarchical).frame(width: 44, height: 44)
                         .contentShape(Rectangle())
-                }.buttonStyle(.plain).foregroundStyle(Color.sapphire).accessibilityLabel("Add a city")
+                }.buttonStyle(.plain).foregroundStyle(Color.curranAccent).accessibilityLabel("Add a city")
                 if editingCities || !comparisonCities.isEmpty {
                     Button(editingCities ? "Done" : "Edit") { editingCities.toggle() }
                         .tripButtonStyle()
@@ -286,7 +316,8 @@ struct TravelDashboard: View {
                 Divider()
                 reorderableCity(city, at: date, timeWidth: timeWidth)
             }
-        }.padding(.horizontal, 4)
+        }.padding(.horizontal, 12).padding(.vertical, 6)
+            .background(TripCardBackground(accent: .curranDetail, surface: Color.curranSurface))
     }
     private func comparisonControls(at date: Date) -> some View {
         let name = clock.homeMode == .manual ? clock.homeCity?.name ?? "Home" : "Device time"
@@ -294,7 +325,10 @@ struct TravelDashboard: View {
         let weekday = date.formatted(Date.FormatStyle(timeZone: TimeEngine.zone(zone)).weekday(.abbreviated))
         let reference = "\(name) · \(weekday), \(time(date, zone: zone))"
         let direction = shift == 0 ? "Live time" : "\(abs(shift).formatted()) \(abs(shift) == 1 ? "hour" : "hours") \(shift > 0 ? "later" : "earlier")"
-        let slider = Slider(value: $shift, in: -24...24, step: 0.5)
+        let hours = Binding<Double>(get: { shift }, set: { comparison.select($0) })
+        let slider = Slider(value: hours, in: -24...24, step: 0.5,
+                            onEditingChanged: { comparison.setSliding($0) })
+                .tint(.curranDetail)
                 .overlay(alignment: .bottom) {
                     Capsule().fill(Color.secondary.opacity(0.6)).frame(width: 2, height: 7)
                         .offset(y: 4).allowsHitTesting(false).accessibilityHidden(true)
@@ -303,53 +337,88 @@ struct TravelDashboard: View {
                 .accessibilityValue("\(reference), \(direction)")
         return VStack(alignment: .leading, spacing: 4) {
             if typeSize.isAccessibilitySize {
-                comparisonHeading
+                HStack {
+                    comparisonHeading
+                    Spacer()
+                    alarmShortcut(at: date)
+                }
                 HStack {
                     slider
-                    Button { shift = 0 } label: {
+                    Button { resetComparison() } label: {
                         Image(systemName: "arrow.counterclockwise").frame(minWidth: 44, minHeight: 44)
-                    }.tripButtonStyle(primary: shift != 0).disabled(shift == 0).accessibilityLabel("Return to now")
+                    }.tripButtonStyle(primary: shift != 0).disabled(shift == 0 && !worldCities.previewing).accessibilityLabel("Reset comparison")
+                }
+                if let notice = calico.confirmation {
+                    Text("Alarm saved · \(AlarmTimeLabels.local(notice.date, use24: clock.use24))")
+                        .font(.footnote).foregroundStyle(Color.curranDetail)
                 }
             } else {
                 ViewThatFits(in: .horizontal) {
-                    HStack {
+                    HStack(spacing: 6) {
                         comparisonHeading.fixedSize()
-                        Spacer(minLength: 12)
+                        Spacer(minLength: 4)
+                        alarmShortcut(at: date)
                         returnToNowButton.fixedSize()
+                    }
+                    HStack(spacing: 4) {
+                        comparisonHeading.fixedSize()
+                        Spacer(minLength: 0)
+                        alarmShortcut(at: date)
+                        Button { resetComparison() } label: {
+                            Image(systemName: "arrow.counterclockwise").frame(width: 44, height: 44)
+                        }.accessibilityLabel("Reset comparison").disabled(shift == 0 && !worldCities.previewing)
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         comparisonHeading
-                        returnToNowButton
+                        HStack { alarmShortcut(at: date); returnToNowButton }
                     }
                 }
                 slider
                 Group {
-                    if shift == 0 {
+                    if let notice = calico.confirmation {
+                        Label("Alarm saved · \(AlarmTimeLabels.local(notice.date, use24: clock.use24))", systemImage: "alarm.fill")
+                            .foregroundStyle(Color.curranDetail)
+                    } else if shift == 0 {
                         HStack { Text("24 h earlier"); Spacer(); Text("24 h later") }
                     } else {
                         Text("\(reference) · \(direction)")
                     }
                 }
                 .font(.footnote).monospacedDigit().foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true).accessibilityHidden(true)
+                .fixedSize(horizontal: false, vertical: true).accessibilityHidden(calico.confirmation == nil)
             }
         }.padding(.horizontal, 14).padding(.vertical, 6)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+            .background(TripCardBackground(accent: .curranAccent, cornerRadius: 22, surface: Color.curranSurface))
+    }
+    @ViewBuilder private func alarmShortcut(at date: Date) -> some View {
+        if #available(iOS 26.0, *), shift > 0, worldPairVisible, let city = worldCities.destination {
+            Button {
+                comparisonAlarm = Wake.comparisonDraft(for: city, at: date)
+            } label: {
+                Label("Set alarm", systemImage: "alarm").labelStyle(.iconOnly)
+                    .frame(width: 44, height: 44)
+            }
+            .foregroundStyle(Color.curranAccent)
+            .background(Color.curranAccent.opacity(0.09), in: Circle())
+            .accessibilityLabel("Set alarm for \(city.name) at \(time(date, zone: city.timeZoneID))")
+            .disabled(calico.alarmBusy || calico.storageError)
+        }
     }
     private var comparisonHeading: some View {
         HStack(spacing: 6) {
             if shift != 0 {
-                Image(systemName: "clock.arrow.circlepath").foregroundStyle(.orange).accessibilityHidden(true)
+                Image(systemName: "clock.arrow.circlepath").foregroundStyle(Color.curranCoral).accessibilityHidden(true)
             }
             Text(shift == 0 ? "Compare times" : "Comparing")
         }.font(.headline)
     }
     private var returnToNowButton: some View {
         Group {
-            if shift == 0 {
+            if shift == 0 && !worldCities.previewing {
                 Text("Now").font(.subheadline).foregroundStyle(.secondary)
             } else {
-                Button("Return to now") { shift = 0 }.font(.subheadline.weight(.semibold)).tripButtonStyle(primary: true)
+                Button(shift == 0 ? "Reset cities" : "Return to now") { resetComparison() }
+                    .font(.subheadline.weight(.semibold)).tripButtonStyle(primary: true)
             }
         }.frame(minHeight: 44)
     }
@@ -361,7 +430,7 @@ struct TravelDashboard: View {
                 .draggable(city.id)
                 .dropDestination(for: String.self) { items, _ in
                     guard items.count == 1, let moved = items.first else { return false }
-                    return withAnimation { clock.moveComparisonCity(moved, to: city.id, destinationID: destinationID) }
+                    return withAnimation { clock.moveComparisonCity(moved, to: city.id, destinationID: visibleDestinationID) }
                 }
                 .accessibilityActions {
                     Button("Move up") { moveComparisonCity(city.id, by: -1) }
@@ -369,13 +438,26 @@ struct TravelDashboard: View {
                     Button("Change city") { picker = "city:" + city.id }
                 }
         } else {
-            comparisonCityRow(city, at: date, timeWidth: timeWidth)
-                .onLongPressGesture(minimumDuration: 0.6) {
+            Group {
+                if worldPairVisible && destination != nil {
+                    Button {
+                        guard !editingCities else { return }
+                        comparison.preview(city.id == destinationID ? nil : city.id)
+                    } label: {
+                        comparisonCityRow(city, at: date, timeWidth: timeWidth)
+                    }.buttonStyle(.plain).accessibilityHint("Compare with Home")
+                } else {
+                    comparisonCityRow(city, at: date, timeWidth: timeWidth)
+                }
+            }
+                .simultaneousGesture(LongPressGesture(minimumDuration: 0.6).onEnded { _ in
                     editingCities = true
                     cityEditFeedback += 1
-                }
+                })
                 .accessibilityAction(named: "Reorder cities") { editingCities = true }
-                .accessibilityAction(named: "Change city") { picker = "city:" + city.id }
+                .accessibilityAction(named: "Change city") {
+                    picker = city.id == visibleDestinationID ? "destination" : "city:" + city.id
+                }
         }
     }
     private func comparisonCityRow(_ city: City, at date: Date, timeWidth: CGFloat) -> some View {
@@ -404,11 +486,12 @@ struct TravelDashboard: View {
     private func moveComparisonCity(_ id: String, by offset: Int) {
         let cities = comparisonCities
         guard let index = cities.firstIndex(where: { $0.id == id }), cities.indices.contains(index + offset) else { return }
-        clock.moveComparisonCity(id, to: cities[index + offset].id, destinationID: destinationID)
+        clock.moveComparisonCity(id, to: cities[index + offset].id, destinationID: visibleDestinationID)
     }
     private func alignedComparisonTimeWidth(at date: Date) -> CGFloat {
         let font = UIFont.monospacedDigitSystemFont(ofSize: 22 * comparisonTimeWidth / 110, weight: .semibold)
-        let zones = [clock.homeTimeZoneID, destination?.timeZoneID].compactMap { $0 } + comparisonCities.map(\.timeZoneID)
+        let cities = worldCities
+        let zones = [clock.homeTimeZoneID, cities.destination?.timeZoneID].compactMap { $0 } + cities.others.map(\.timeZoneID)
         let measured = zones.map { (time(date, zone: $0) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
         return max(comparisonTimeWidth, measured.rounded(.up) + 4)
     }
@@ -424,23 +507,32 @@ struct TravelDashboard: View {
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(name).font(.headline)
-                    Text(location).font(.footnote).foregroundStyle(.secondary)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 5) {
+                            cityDetails(location: location, offset: offset)
+                        }.fixedSize(horizontal: true, vertical: false)
+                        VStack(alignment: .leading, spacing: 2) {
+                            cityDetails(location: location, offset: offset)
+                        }
+                    }.font(.footnote)
                 }.fixedSize(horizontal: false, vertical: true)
             }.frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: stacked ? .leading : .trailing, spacing: 3) {
                 Text(zone.map { time(date, zone: $0) } ?? "—")
                     .font(.title3.weight(.semibold)).monospacedDigit()
-                HStack(spacing: 5) {
-                    if clock.showDifference, let offset {
-                        Text(TimeEngine.formatCityOffset(offset))
-                            .accessibilityLabel(TimeEngine.differenceFromHome(offset))
-                        if !day.isEmpty { Text("·").accessibilityHidden(true) }
-                    }
-                    if !day.isEmpty { Text(day) }
-                }.font(.footnote).foregroundStyle(.secondary)
+                if !day.isEmpty { Text(day).font(.footnote).foregroundStyle(.secondary) }
             }.frame(minWidth: stacked ? nil : timeWidth, alignment: stacked ? .leading : .trailing)
         }.padding(.vertical, 10)
     }
+    @ViewBuilder private func cityDetails(location: String, offset: Int?) -> some View {
+        Text(location).foregroundStyle(.secondary)
+        if clock.showDifference, let offset {
+            Text(TimeEngine.formatCityOffset(offset))
+                .fontWeight(.medium).foregroundStyle(Color.curranDetail)
+                .accessibilityLabel(TimeEngine.differenceFromHome(offset))
+        }
+    }
+
     private func time(_ date: Date, zone: String) -> String { let f = DateFormatter(); f.timeZone = TimeZone(identifier: zone); f.dateFormat = clock.use24 ? "HH:mm" : "h:mm a"; return f.string(from: date) }
 }
 struct TripCityPicker: View {
@@ -476,7 +568,9 @@ struct TripCityPicker: View {
 extension TravelDashboard {
     init(tutorialCurrency currency: ConverterStore, selected: DashboardTab, shift: Double = 0, reordering: Bool = false) {
         self.init(currency: currency, sessionTab: .constant(selected.rawValue))
-        _shift = State(initialValue: shift)
+        var session = ClockComparisonSession()
+        session.select(shift)
+        _comparison = State(initialValue: session)
         _editingCities = State(initialValue: reordering)
     }
 }

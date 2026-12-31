@@ -71,7 +71,7 @@ struct CitySearchField: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Search locations").font(.headline)
             HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").font(.title3).foregroundStyle(.blue)
+                Image(systemName: "magnifyingglass").font(.title3).foregroundStyle(Color.curranAccent)
                 TextField("City, US state, country or airport", text: $query)
                     .font(.body).autocorrectionDisabled().textInputAutocapitalization(.never)
                     .accessibilityLabel("Search city, US state, country or airport code")
@@ -82,7 +82,7 @@ struct CitySearchField: View {
             }
             .padding(.horizontal, 14).frame(minHeight: 56)
             .background(Design.secondary(scheme), in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.blue.opacity(0.6), lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.curranAccent.opacity(0.6), lineWidth: 1.5))
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
         .background(Design.background(scheme))

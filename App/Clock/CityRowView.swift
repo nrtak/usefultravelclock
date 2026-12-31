@@ -53,7 +53,7 @@ struct ClocksView: View {
             .padding(.horizontal, 8).padding(.vertical, 6)
             .background {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color.blue.opacity(scheme == .dark ? 0.14 : 0.055))
+                    .fill(Color.curranAccent.opacity(scheme == .dark ? 0.14 : 0.055))
             }
             .accessibilityAddTraits(.isHeader)
     }
@@ -99,7 +99,7 @@ struct ClocksView: View {
                     .background(Color.red.opacity(0.10)).accessibilityLabel("Remove \(city.name)")
                 Button("Personalize") { managing = city }
                     .font(.subheadline.weight(.semibold)).frame(width: 100, height: 104)
-                    .background(Color.blue.opacity(0.12)).accessibilityLabel("Personalize \(city.name)")
+                    .background(Color.curranAccent.opacity(0.12)).accessibilityLabel("Personalize \(city.name)")
                 }
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
@@ -209,7 +209,7 @@ struct CityRowView: View {
                         Text(name).font(.headline)
                         Text(city.name).font(.subheadline)
                     } else { Text(city.name).font(.headline) }
-                    if store.favoriteIDs.contains(city.id) { Label("Pinned", systemImage: "pin.fill").font(.subheadline.weight(.semibold)).padding(.horizontal, 6).padding(.vertical, 3).background(Color.blue.opacity(0.15), in: Capsule()) }
+                    if store.favoriteIDs.contains(city.id) { Label("Pinned", systemImage: "pin.fill").font(.subheadline.weight(.semibold)).padding(.horizontal, 6).padding(.vertical, 3).background(Color.curranAccent.opacity(0.15), in: Capsule()) }
                     Text(subtitle).font(.subheadline)
                 }
                 .fixedSize(horizontal: false, vertical: true)

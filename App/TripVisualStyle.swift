@@ -2,16 +2,60 @@ import SwiftUI
 import UIKit
 
 extension Color {
-    static let sapphire = Color(uiColor: UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0.37, green: 0.69, blue: 1, alpha: 1)
-            : UIColor(red: 0.04, green: 0.33, blue: 0.79, alpha: 1)
-    })
+    static let curranAccent = Look.adaptive(0x006D69, 0x65E3D2)
+    static let curranDetail = Look.adaptive(0x166456, 0x9AE5CE)
+    static let curranCoral = Look.adaptive(0xB7354A, 0xFF9A9D)
+    static let curranBackground = Look.adaptive(0xFFFCF5, 0x101C1C)
+    static let curranSurface = Look.adaptive(0xFFFFFF, 0x1D2C2D)
+    static let curranButton = Look.rgb(0x007771)
+}
+
+// The shoreline stays behind the tab bar, independent of scrolling and clock updates.
+struct CurranShoreline: View {
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.verticalSizeClass) private var heightClass
+
+    var body: some View {
+        Color.curranBackground
+            .overlay(alignment: .bottom) {
+                if contrast != .increased && heightClass != .compact {
+                    ZStack {
+                        ShorelineBand(start: 0.12, end: 0.25, left: -0.04, right: 0.54)
+                            .fill(Look.adaptive(0xFFF1D3, 0x292927))
+                        ShorelineBand(start: 0.41, end: 0.20, left: 0.67, right: 0.06)
+                            .fill(Look.adaptive(0xDCF7EF, 0x153833))
+                        ShorelineBand(start: 0.55, end: 0.63, left: 0.23, right: 0.88)
+                            .fill(LinearGradient(colors: [Look.adaptive(0xBBF0E7, 0x16423F),
+                                                         Look.adaptive(0x9BE5DF, 0x154B49)],
+                                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+                    }.frame(height: 132)
+                }
+            }
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    private struct ShorelineBand: Shape {
+        let start, end, left, right: CGFloat
+        func path(in rect: CGRect) -> Path {
+            func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+                CGPoint(x: rect.minX + rect.width * x, y: rect.minY + rect.height * y)
+            }
+            return Path { p in
+                p.move(to: point(0, start))
+                p.addCurve(to: point(1, end), control1: point(0.32, left), control2: point(0.68, right))
+                p.addLine(to: point(1, 1))
+                p.addLine(to: point(0, 1))
+                p.closeSubpath()
+            }
+        }
+    }
 }
 
 // Static accents give content depth without running animations or changing layout.
 struct TripCardBackground: View {
-    var accent: Color = .sapphire
+    var accent: Color = .curranAccent
     var cornerRadius: CGFloat = 22
     var surface: Color = Color(.secondarySystemBackground)
     @Environment(\.colorScheme) private var scheme
@@ -32,7 +76,7 @@ struct TripCardBackground: View {
 
 struct TripFeatureIcon: View {
     let symbol: String
-    var color: Color = .sapphire
+    var color: Color = .curranAccent
     var size: CGFloat = 32
     var body: some View {
         Image(systemName: symbol).font(.system(size: size * 0.48, weight: .semibold))
@@ -62,9 +106,9 @@ private struct TripLegacyButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .padding(.horizontal, 12).frame(minWidth: 44, minHeight: 44)
-            .foregroundStyle(enabled ? (primary ? (scheme == .dark ? Color.black : Color.white) : Color.sapphire) : Color.secondary)
-            .background(enabled && primary ? Color.sapphire : Color(.systemBackground), in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(enabled ? (primary ? Color.clear : Color.sapphire.opacity(0.45)) : Color.secondary.opacity(0.25)))
+            .foregroundStyle(enabled ? (primary ? (scheme == .dark ? Color.black : Color.white) : Color.curranAccent) : Color.secondary)
+            .background(enabled && primary ? Color.curranAccent : Color(.systemBackground), in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(enabled ? (primary ? Color.clear : Color.curranAccent.opacity(0.45)) : Color.secondary.opacity(0.25)))
             .opacity(configuration.isPressed ? 0.75 : 1)
             .contentShape(RoundedRectangle(cornerRadius: 10))
     }
@@ -73,7 +117,7 @@ private struct TripLegacyButtonStyle: ButtonStyle {
 struct TripSectionLabel: View {
     let title: String
     let symbol: String
-    var color: Color = .sapphire
+    var color: Color = .curranAccent
     var body: some View {
         Label { Text(title) } icon: {
             TripFeatureIcon(symbol: symbol, color: color, size: 28)
@@ -89,7 +133,7 @@ private struct TripPrimaryAction: ViewModifier {
             content.buttonStyle(.bordered).buttonBorderShape(.capsule).tint(Color.secondary)
         } else if #available(iOS 26.0, *) {
             content.buttonStyle(.glassProminent).buttonBorderShape(.capsule)
-                .tint(Color(red: 0.04, green: 0.33, blue: 0.79))
+                .tint(Color.curranButton)
         } else {
             content.buttonStyle(TripLegacyButtonStyle(primary: true))
         }
@@ -129,9 +173,9 @@ extension View {
         }
     }
 
-    func tripPanel(accent: Color = .sapphire) -> some View {
+    func tripPanel(accent: Color = .curranAccent) -> some View {
         padding(12).background {
-            TripCardBackground(accent: accent, cornerRadius: 18, surface: Color(.secondarySystemGroupedBackground))
+            TripCardBackground(accent: accent, cornerRadius: 18, surface: Color.curranSurface)
         }
     }
 }
@@ -146,7 +190,7 @@ struct TripArtwork: View {
                 Image(systemName: "mappin").font(.system(size: 17, weight: .ultraLight)).foregroundStyle(Color.teal.opacity(0.65)).offset(x: 38, y: 16)
             }.frame(width: 110, height: 60)
             Rectangle().frame(height: 1)
-        }.foregroundStyle(Color.sapphire.opacity(0.45)).accessibilityHidden(true)
+        }.foregroundStyle(Color.curranAccent.opacity(0.45)).accessibilityHidden(true)
     }
 }
 struct TripAnalogClock: View {
@@ -237,10 +281,10 @@ struct TripModeBar<Mode: Hashable & RawRepresentable>: View where Mode.RawValue 
                         .font(.subheadline.weight(selected ? .semibold : .regular))
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .foregroundStyle(selected ? Color.sapphire : Color.primary)
+                        .foregroundStyle(selected ? Color.curranAccent : Color.primary)
                         .background {
                             if selected {
-                                Capsule().fill(Color(.secondarySystemGroupedBackground))
+                                Capsule().fill(Color.curranSurface)
                                     .shadow(color: .black.opacity(0.10), radius: 2, y: 1)
                             }
                         }

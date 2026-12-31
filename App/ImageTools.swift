@@ -50,7 +50,6 @@ struct PriceImageView: View {
                 content(cameraHeight: max(250, min(430, geometry.size.height * 0.53)), pageSize: geometry.size.height < 650 ? 2 : 4)
             }.scrollBounceBehavior(.basedOnSize)
         }
-        .background(Color(.systemGroupedBackground))
         .sheet(item: $editingPrice) { price in
             PriceCorrectionView(price: price, currency: .named(store.source)) { text in
                 guard let corrected = PriceRecognition.correcting(prices, id: price.id, text: text) else { return false }
@@ -189,7 +188,7 @@ struct PriceImageView: View {
                         Text(convert(price.value)).font(.headline)
                     }
                     Spacer()
-                    Image(systemName: "pencil").foregroundStyle(Color.sapphire)
+                    Image(systemName: "pencil").foregroundStyle(Color.curranAccent)
                 }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).padding(8)
                     .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
             }.buttonStyle(.plain).accessibilityLabel("Edit recognized price " + Amount.format(price.value, currency: .named(store.source)))

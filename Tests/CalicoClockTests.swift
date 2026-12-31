@@ -5,12 +5,13 @@ final class CalicoClockTests: XCTestCase {
     let zero = Date(timeIntervalSinceReferenceDate: 600000000)
     func at(_ t: Double) -> Date { zero.addingTimeInterval(t) }
 
-    func testSkyBlueDefaultAndSavedAccents() {
-        XCTAssertEqual(CalicoColors.named(nil).name, "Sky Blue")
+    func testBeachDefaultAndSavedAccents() {
+        XCTAssertEqual(CalicoColors.named(nil).name, "Beach")
+        XCTAssertEqual(CalicoColors.named("Forest").name, "Forest")
         XCTAssertEqual(CalicoColors.named("Light Blue").name, "Sky Blue")
-        XCTAssertEqual(CalicoColors.named("Unknown").name, "Sky Blue")
+        XCTAssertEqual(CalicoColors.named("Unknown").name, "Beach")
         XCTAssertEqual(CalicoColors.named("Green").name, "Green")
-        XCTAssertEqual(Set(CalicoColors.options.map(\.name)).count, 8)
+        XCTAssertEqual(Set(CalicoColors.options.map(\.name)).count, 10)
         for option in CalicoColors.options {
             XCTAssertEqual(CalicoColors.named(option.name).name, option.name)
         }
@@ -199,6 +200,35 @@ final class CalicoClockTests: XCTestCase {
         XCTAssertEqual(session.hours, 0)
         XCTAssertNil(session.deadline)
         XCTAssertEqual(ClockComparison(reference: Date(), hours: session.hours).comparisonCue(), "")
+    }
+
+    func testTemporaryCityExpiresEvenAtLiveTime() {
+        var session = ClockComparisonSession()
+        let start = ContinuousClock().now
+        session.preview("lon", at: start)
+        session.expireIfNeeded(at: start.advanced(by: .seconds(119)))
+        XCTAssertEqual(session.previewID, "lon")
+        session.expireIfNeeded(at: start.advanced(by: .seconds(120)))
+        XCTAssertNil(session.previewID)
+        XCTAssertNil(session.deadline)
+    }
+
+    func testCityAndShiftShareOneIdleDeadline() {
+        var session = ClockComparisonSession()
+        let start = ContinuousClock().now
+        session.select(1.5, at: start)
+        session.preview("mel", at: start.advanced(by: .seconds(20)))
+        session.setScrolling(true, in: .cities, at: start.advanced(by: .seconds(30)))
+        session.expireIfNeeded(at: start.advanced(by: .seconds(180)))
+        XCTAssertEqual(session.previewID, "mel")
+        XCTAssertEqual(session.hours, 1.5)
+        session.setScrolling(false, in: .cities, at: start.advanced(by: .seconds(200)))
+        session.expireIfNeeded(at: start.advanced(by: .seconds(320)))
+        XCTAssertEqual(session.hours, 0)
+        XCTAssertNil(session.previewID)
+        session.preview("lon", at: start)
+        session.preview(nil, at: start)
+        XCTAssertNil(session.deadline)
     }
 
     func testComparisonExpiresOnlyAfterTwoIdleMinutes() {

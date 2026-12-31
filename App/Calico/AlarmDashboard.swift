@@ -11,6 +11,7 @@ enum AlarmTimeLabels {
 }
 
 struct AlarmPreview: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.timeZone) private var deviceZone
     @EnvironmentObject private var clock: UsefulTravelClockStore
     let instant: Date
@@ -18,13 +19,22 @@ struct AlarmPreview: View {
     let zone: TimeZone
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("\(city) · \(AlarmTimeLabels.day(instant, in: zone)) · \(clockText(instant, zone, clock.use24))")
-                .font(.subheadline)
-            Text(AlarmTimeLabels.local(instant, use24: clock.use24, in: deviceZone))
-                .font(.headline).foregroundStyle(Color.sapphire)
-        }
-        .monospacedDigit().accessibilityElement(children: .combine)
+        VStack(alignment: .leading, spacing: 10) {
+            timeRow(city, in: zone)
+            Divider()
+            timeRow("Your time", in: deviceZone).foregroundStyle(Color.curranDetail)
+        }.padding(12).background(Color.curranDetail.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func timeRow(_ name: String, in zone: TimeZone) -> some View {
+        (typeSize >= .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.headline)
+                Text(AlarmTimeLabels.day(instant, in: zone)).font(.subheadline).foregroundStyle(.secondary)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            Text(clockText(instant, zone, clock.use24))
+                .font(.title3.weight(.semibold)).monospacedDigit().layoutPriority(1)
+        }.accessibilityElement(children: .combine)
     }
 }
 
@@ -87,17 +97,16 @@ struct AlarmDashboard: View {
                     Button("Retry alarm storage") {
                         store.retryStorage()
                         if !store.storageError { store.synchronizeAlarms() }
-                    }.foregroundStyle(Color.sapphire).disabled(store.alarmBusy)
+                    }.foregroundStyle(Color.curranAccent).disabled(store.alarmBusy)
                 }
                 Alarms(editing: $editing)
             }.padding(14).frame(maxWidth: 610)
         }
-        .background(Color(uiColor: .systemGroupedBackground))
         .buttonStyle(.plain)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button { editing = Wake() } label: { Label("Add", systemImage: "plus") }
-                    .accessibilityLabel("Add alarm").disabled(store.alarmBusy)
+                    .accessibilityLabel("Add alarm").disabled(store.alarmBusy || store.storageError)
             }
         }
         .safeAreaInset(edge: .bottom) {

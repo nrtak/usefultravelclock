@@ -5,9 +5,9 @@ struct TripSettingsView: View {
     @EnvironmentObject private var clock: UsefulTravelClockStore
     @EnvironmentObject private var calico: CalicoStore
     @EnvironmentObject private var appLock: TripAppLock
-    @AppStorage("trip-home-color") private var home = "EAF4ED"
-    @AppStorage("trip-destination-color") private var destination = "EAF1FC"
-    @AppStorage("trip-currency-color") private var currency = "F3F3F3"
+    @AppStorage("trip-home-color") private var home = "D9F6EC"
+    @AppStorage("trip-destination-color") private var destination = "FFF9E6"
+    @AppStorage("trip-currency-color") private var currency = "F6FFFC"
     @AppStorage("trip-clock-home-sections") private var homeSections = HomeSection.defaults
     private var palette: Binding<BoxTheme> {
         Binding(get: {
@@ -121,7 +121,7 @@ enum BoxTheme: String, CaseIterable, Identifiable {
 
     var colors: [String] {
         switch self {
-        case .standard: return ["EAF4ED", "EAF1FC", "F3F3F3"]
+        case .standard: return ["D9F6EC", "FFF9E6", "F6FFFC"]
         case .coastal: return ["92E0D6", "AFCBFF", "DAF0F9"]
         case .warm: return ["FFF3DB", "F4EAF7", "F5F2EE"]
         case .outline: return ["FFFFFF", "FFFFFF", "FFFFFF"]

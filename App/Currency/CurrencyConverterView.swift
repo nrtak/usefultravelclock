@@ -10,6 +10,8 @@ enum CurrencyMode: String, CaseIterable {
 struct CurrencyConverterView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @ScaledMetric(relativeTo: .largeTitle) private var resultSize: CGFloat = 42
     @ObservedObject var store: ConverterStore
     @ObservedObject var saved: SavedConversions
     let active: Bool
@@ -18,7 +20,7 @@ struct CurrencyConverterView: View {
     @State private var picker: PickerSide?
     @State private var draft: SavedConversion?
     @State private var copiedAmount = false
-    @AppStorage("trip-currency-color") private var boxColor = "F3F3F3"
+    @AppStorage("trip-currency-color") private var boxColor = "F6FFFC"
     @FocusState private var editingSide: AmountSide?
     private var editing: Bool { editingSide != nil }
 
@@ -34,7 +36,6 @@ struct CurrencyConverterView: View {
                 PriceImageView(store: store, savedPrices: saved, active: active, openSaved: openSaved)
             }
         }
-        .background(Color(.systemGroupedBackground))
         .onChange(of: active) { _, visible in if !visible { editingSide = nil } }
         .sheet(item: $picker) { side in CurrencyPicker(selectedCode: side == .source ? store.source : store.target, title: side == .source ? "Convert from" : "Convert to", select: { code in
             if side == .source { store.source = code } else { store.target = code }; picker = nil
@@ -47,6 +48,8 @@ struct CurrencyConverterView: View {
             }
         }
         .onChange(of: store.amount) { _, _ in copiedAmount = false }
+        .onChange(of: store.snapshot?.rows) { _, _ in copiedAmount = false }
+        .onChange(of: store.inputSide) { _, _ in copiedAmount = false }
         .onChange(of: store.target) { _, _ in copiedAmount = false }
         .onChange(of: store.source) { _, _ in copiedAmount = false }
         .task(id: copiedAmount) {
@@ -66,27 +69,33 @@ struct CurrencyConverterView: View {
 
     private var converter: some View {
         GeometryReader { geometry in
+            let extra = editing || typeSize >= .xxLarge ? 0 : min(14, max(0, (geometry.size.height - 510) / 6))
             ScrollView {
                 VStack(spacing: 14) {
-                    VStack(spacing: 4) {
+                    VStack(spacing: 4 + extra) {
                         amountCard(source: true)
-                        HStack(spacing: 0) {
-                            Rectangle().fill(Color(.separator)).frame(height: 0.5)
+                        HStack(spacing: 12) {
+                            Rectangle().fill(Color(.separator)).frame(height: 1)
                             Button {
                                 editingSide = nil
                                 store.swap()
                             } label: {
                                 Image(systemName: "arrow.up.arrow.down")
+                                    .font(.headline).foregroundStyle(Color.curranCoral)
                                     .frame(width: 44, height: 44)
-                                    .background(Color.sapphire.opacity(0.09), in: Circle())
+                                    .background(Color.curranCoral.opacity(0.10), in: Circle())
                             }.accessibilityLabel("Swap currencies")
+                            Rectangle().fill(Color(.separator)).frame(height: 1)
                         }
                         amountCard(source: false)
-                    }.padding(16)
+                    }.padding(.horizontal, 16).padding(.vertical, 16 + extra)
                         .background {
-                            RoundedRectangle(cornerRadius: 22).fill(Color(.secondarySystemGroupedBackground))
-                                .overlay(RoundedRectangle(cornerRadius: 22)
+                            let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            shape.fill(Color.curranSurface)
+                                .overlay(shape
                                     .fill(Color(hex: boxColor).opacity(scheme == .dark ? 0.08 : 0.32)))
+                                .overlay(shape.strokeBorder(contrast == .increased ? Color.primary.opacity(0.45) : Color.curranAccent.opacity(0.12)))
+                                .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.035), radius: 5, y: 2)
                         }
                     rateDetails
                     if !editing {
@@ -117,33 +126,44 @@ struct CurrencyConverterView: View {
 
     private func amountCard(source: Bool) -> some View {
         let code = source ? store.source : store.target
+        let side: AmountSide = source ? .source : .target
+        let result = store.inputSide != side
+        let largeResult = result && !editing && !typeSize.isAccessibilitySize
         return VStack(alignment: .leading, spacing: 6) {
-            currencyButton(code, side: source ? .source : .target)
+            currencyButton(code, side: side)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(Currency.named(code).symbol)
-                    .font(.title2.weight(.medium)).foregroundStyle(.secondary)
+                    .font(.title2.weight(.medium)).foregroundStyle(result ? Color.curranAccent : Color.secondary)
                     .fixedSize().accessibilityHidden(true)
                 TextField("Amount", text: Binding(
-                    get: { store.fieldText(for: source ? .source : .target,
-                                           focused: editingSide == (source ? .source : .target)) },
-                    set: { store.edit($0, side: source ? .source : .target) }
+                    get: { store.fieldText(for: side, focused: editingSide == side) },
+                    set: { store.edit($0, side: side) }
                 ))
-                .font(.largeTitle.weight(source ? .medium : .semibold))
-                .foregroundStyle(source ? Color.primary : Color.sapphire)
-                .minimumScaleFactor(0.65)
+                .font(largeResult ? Font.system(size: resultSize, weight: .semibold, design: .rounded)
+                                  : Font.largeTitle.weight(result ? .semibold : .medium))
+                .foregroundStyle(result ? Color.curranAccent : Color.primary)
+                .minimumScaleFactor(0.55)
                 .monospacedDigit().keyboardType(.decimalPad)
-                .focused($editingSide, equals: source ? .source : .target)
-                .accessibilityLabel("\(source ? "From" : "To") amount in \(Currency.named(code).name)")
-                if !source {
+                .focused($editingSide, equals: side)
+                .accessibilityLabel("\(result ? "Converted" : "Entered") amount in \(Currency.named(code).name)")
+                if result && store.value(for: code) != nil {
                     Button {
-                        guard let text = store.copyableTarget else { return }
+                        guard let text = store.copyableResult else { return }
                         UIPasteboard.general.string = text
                         copiedAmount = true
                     } label: {
                         Image(systemName: copiedAmount ? "checkmark" : "doc.on.doc")
-                            .font(.subheadline).foregroundStyle(Color.sapphire).frame(width: 44, height: 44)
-                    }.buttonStyle(.plain).disabled(store.value(for: code) == nil)
+                            .font(.subheadline).foregroundStyle(Color.curranAccent).frame(width: 44, height: 44)
+                    }.buttonStyle(.plain)
                         .accessibilityLabel(copiedAmount ? "Amount copied" : "Copy converted amount")
+                } else if !result && !store.amount.isEmpty {
+                    Button {
+                        store.edit("", side: side)
+                        editingSide = side
+                    } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                            .frame(width: 44, height: 44)
+                    }.buttonStyle(.plain).accessibilityLabel("Clear amount")
                 }
             }
         }
@@ -157,11 +177,9 @@ struct CurrencyConverterView: View {
         return VStack(alignment: .leading, spacing: 4) {
             (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 6))) {
                 Text(quote ?? store.rateDetail)
-                    .font(.subheadline.weight(.semibold)).monospacedDigit()
+                    .font(.headline).foregroundStyle(Color.curranDetail).monospacedDigit()
                     .frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 8) {
-                    Button("Clear") { store.edit("", side: editingSide ?? store.inputSide) }
-                        .frame(minHeight: 44).accessibilityLabel("Clear amount")
                     if store.source != store.target {
                         Button { Task { await store.refresh(force: true) } } label: {
                             Group {
@@ -188,7 +206,7 @@ struct CurrencyConverterView: View {
             (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 12))) {
                 HStack(spacing: 5) {
                     Text(code).font(.headline)
-                    Image(systemName: "chevron.down").font(.caption.bold()).foregroundStyle(Color.sapphire)
+                    Image(systemName: "chevron.down").font(.caption.bold()).foregroundStyle(Color.curranAccent)
                 }.fixedSize()
                 Text(Currency.named(code).name).font(.subheadline).foregroundStyle(.secondary)
                     .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)

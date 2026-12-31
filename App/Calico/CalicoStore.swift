@@ -158,7 +158,7 @@ struct RingConfirmation: Identifiable {
 }
 
 extension UsefulTravelClockStore {
-    // Local shows the full saved order, including Home and Destination.
+    // Full saved order, including the two cities normally shown above the list.
     func moveLocalCity(_ source: String, to target: String) -> Bool {
         var order = cityIDs
         guard let from = order.firstIndex(of: source), let to = order.firstIndex(of: target),
@@ -179,28 +179,68 @@ extension UsefulTravelClockStore {
 
 struct LocalClockDashboard: View {
     @EnvironmentObject private var store: CalicoStore
-    let add: () -> Void
+    @EnvironmentObject private var clock: UsefulTravelClockStore
+    @Environment(\.timeZone) private var zone
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let active: Bool
+
     var body: some View {
         GeometryReader { geometry in
-            let spacing = ClockSpacing(geometry.size)
-            ClockComparisonLayout(spacing: spacing) { time, height in
-                ScrollView {
-                    VStack(spacing: spacing.gap) {
-                        HStack {
-                            Button(action: add) { Label("Add city", systemImage: "plus.circle") }
-                            Spacer()
-                            Button { store.stage = .bedside } label: {
-                                Image(systemName: "moon").frame(width: 44, height: 44)
-                            }.accessibilityLabel("Bedside mode")
-                            Button { store.stage = .face } label: {
-                                Image(systemName: "arrow.up.left.and.arrow.down.right").frame(width: 44, height: 44)
-                            }.accessibilityLabel("Full screen")
-                        }.frame(minHeight: 44)
-                        CalicoFacePanel(comparison: time, faceHeight: spacing.faceHeight(in: height))
+            let analog = store.data.currentFace.analog
+            let height = min(analog ? 326 : 180, max(160, geometry.size.height - (analog ? 244 : 186)))
+            ScrollView {
+                VStack(spacing: 16) {
+                    VStack(spacing: 12) {
+                        Label(zone.localizedName(for: .generic, locale: .current) ?? zone.identifier,
+                              systemImage: "location.fill")
+                            .font(.headline).foregroundStyle(Color.curranDetail)
+                        // Both the analog hand and the digital tick strip show seconds.
+                        if active {
+                            TimelineView(.periodic(from: .now, by: 1)) { tick in
+                                face(at: tick.date, height: height)
+                            }
+                        } else {
+                            face(at: Date(), height: height)
+                        }
+                        Button { store.stepFace() } label: {
+                            Label(analog ? "Show digital" : "Show analog", systemImage: analog ? "number" : "clock")
+                                .font(.subheadline.weight(.medium)).frame(minHeight: 44)
+                        }
                     }
-                    .padding(.horizontal, spacing.outer).padding(.vertical, spacing.gap)
-                }.scrollBounceBehavior(.basedOnSize)
+                    .multilineTextAlignment(.center)
+                    .padding(16).frame(maxWidth: .infinity)
+                    .background(TripCardBackground(accent: .curranAccent, surface: Color.curranSurface))
+                    (typeSize >= .xxLarge ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))) {
+                        Button { store.stage = .bedside } label: {
+                            Label("Bedside", systemImage: "moon").frame(maxWidth: .infinity, minHeight: 32)
+                        }
+                        Button { store.stage = .face } label: {
+                            Label("Full screen", systemImage: "arrow.up.left.and.arrow.down.right")
+                                .frame(maxWidth: .infinity, minHeight: 32)
+                        }
+                    }.tripButtonStyle()
+                }
+                .frame(maxWidth: 540, minHeight: max(0, geometry.size.height - 24))
+                .padding(12).frame(maxWidth: .infinity)
+            }.scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
+    @ViewBuilder private func face(at date: Date, height: CGFloat) -> some View {
+        ClockFaceView(date: date, thumbnail: !active)
+            .frame(height: height)
+            .contentShape(Rectangle())
+            .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { gesture in
+                let delta = gesture.translation
+                if abs(delta.width) > max(36, abs(delta.height) * 1.35) { store.stepFace() }
+            })
+            .contextMenu {
+                Button("Full screen") { store.stage = .face }
+                Button("Bedside mode") { store.stage = .bedside }
             }
+        if store.data.currentFace.analog {
+            Text(clockText(date, zone, clock.use24))
+                .font(.largeTitle.weight(.semibold)).monospacedDigit().accessibilityHidden(true)
         }
     }
 }

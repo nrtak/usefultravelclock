@@ -89,12 +89,13 @@ final class ConverterStore: ObservableObject {
         return focused ? formatted.replacingOccurrences(of: Locale.current.groupingSeparator ?? ",", with: "") : formatted
     }
 
-    // A directly edited target may have more precision than the currency's
-    // usual minor unit. Copy the visible value without rounding it a second time.
-    var copyableTarget: String? {
-        guard value(for: target) != nil else { return nil }
-        let display = fieldText(for: .target, focused: false)
-        return Currency.named(target).symbol + " " + display + " " + target
+    // The result can be on either side. Use the same formatting as the visible field.
+    var copyableResult: String? {
+        let side: AmountSide = inputSide == .source ? .target : .source
+        let code = side == .source ? source : target
+        guard value(for: code) != nil else { return nil }
+        let display = fieldText(for: side, focused: false)
+        return Currency.named(code).symbol + " " + display + " " + code
     }
 
     var detail: String {

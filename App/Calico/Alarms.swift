@@ -20,6 +20,19 @@ struct Wake: Identifiable, Codable {
     var fixedDate: Date?
     var zone: TimeZone? { zoneID.flatMap(TimeZone.init(identifier:)) }
 
+    static func comparisonDraft(for city: City, at instant: Date) -> Wake? {
+        guard let zone = TimeZone(identifier: city.timeZoneID) else { return nil }
+        let calendar = Self.calendar(in: zone)
+        // Preserve the occurrence of a repeated hour instead of rebuilding it from wall time.
+        guard let minute = calendar.dateInterval(of: .minute, for: instant)?.start else { return nil }
+        var draft = Wake(hour: calendar.component(.hour, from: minute),
+                         minute: calendar.component(.minute, from: minute))
+        draft.zoneID = city.timeZoneID
+        draft.zoneName = city.name
+        draft.fixedDate = minute
+        return draft
+    }
+
     static func calendar(in zone: TimeZone) -> Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
@@ -47,19 +60,28 @@ struct Wake: Identifiable, Codable {
     }
 
     private func resolveWallTime(on target: Date, calendar: Calendar, now: Date) -> Date? {
+        // Keep the same occurrence when editing minutes inside a repeated hour.
+        // Rebuilding 1:35 from scratch could move a 1:30 alarm an hour earlier.
+        if let fixedDate, calendar.isDate(fixedDate, inSameDayAs: target),
+           calendar.component(.hour, from: fixedDate) == hour {
+            let delta = minute - calendar.component(.minute, from: fixedDate)
+            let candidate = fixedDate.addingTimeInterval(TimeInterval(delta * 60))
+            if calendar.component(.hour, from: candidate) == hour,
+               calendar.component(.minute, from: candidate) == minute,
+               calendar.component(.second, from: candidate) == 0,
+               calendar.isDate(candidate, inSameDayAs: target) {
+                return candidate
+            }
+        }
         let start = calendar.startOfDay(for: target).addingTimeInterval(-1)
         let components = DateComponents(hour: hour, minute: minute, second: 0)
         guard let first = calendar.nextDate(after: start, matching: components,
             matchingPolicy: .strict, repeatedTimePolicy: .first),
             calendar.isDate(first, inSameDayAs: target) else { return nil }
-        // An existing alarm can point to the second instance of a repeated hour.
-        if first <= now || (fixedDate != nil && fixedDate != first) {
-            if let last = calendar.nextDate(after: start, matching: components,
-                    matchingPolicy: .strict, repeatedTimePolicy: .last),
-               calendar.isDate(last, inSameDayAs: target),
-               last == fixedDate || (first <= now && last > now && first != fixedDate) {
-                return last
-            }
+        if first <= now, let last = calendar.nextDate(after: start, matching: components,
+            matchingPolicy: .strict, repeatedTimePolicy: .last),
+           last > now, calendar.isDate(last, inSameDayAs: target) {
+            return last
         }
         return first
     }
@@ -208,10 +230,28 @@ struct SleepPlan:Codable {
 
 extension CalicoData {
     var allAlarms:[Wake] { (alarms ?? []) + (sleepPlan.map { [$0.wake] } ?? []) }
+
+    func nextScheduledID(at date: Date, activities: [UUID: AlarmActivity], calendar: Calendar = .current) -> UUID? {
+        allAlarms.compactMap { alarm -> (id: UUID, ring: Date)? in
+            guard activities[alarm.id] == .scheduled, let ring = alarm.next(date, calendar: calendar) else { return nil }
+            return (alarm.id, ring)
+        }.min { $0.ring < $1.ring }?.id
+    }
+}
+
+private struct NextAlarmBadge: View {
+    var body: some View {
+        Label("Next alarm", systemImage: "alarm.fill")
+            .font(.subheadline.weight(.semibold)).foregroundStyle(Color.curranCoral)
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(Color.curranCoral.opacity(0.10), in: Capsule())
+    }
 }
 
 @available(iOS 26.0, *)
 private struct SleepCard:View {
+    let now: Date
+    let isNext: Bool
     @Environment(\.calicoColors) private var colors
     @EnvironmentObject var store:CalicoStore
     @EnvironmentObject private var clock: UsefulTravelClockStore
@@ -244,14 +284,15 @@ private struct SleepCard:View {
                     editing = true
                 } label: {
                     VStack(alignment:.leading,spacing:4) {
+                        if isNext { NextAlarmBadge() }
                         Label("Sleep",systemImage:"moon.fill").font(.headline).foregroundStyle(colors.text)
                         Text(clockText(plan.wake.date,Wake.wheelZone,clock.use24)).digits(37)
                         if plan.wake.enabled && AlarmManager.shared.authorizationState == .authorized {
-                            TimelineView(.periodic(from:.now,by:30)) { tick in
+                            Group {
                                 if let status = store.activityLabel(for: plan.wake) {
                                     Text(status)
-                                } else if let date = plan.wake.next(tick.date) {
-                                    Text("Rings in "+Wake.countdown(to:date,from:tick.date))
+                                } else if let date = plan.wake.next(now) {
+                                    Text("Rings in "+Wake.countdown(to:date,from:now))
                                 }
                             }.font(.caption).foregroundStyle(dim)
                         }
@@ -455,8 +496,16 @@ struct Alarms: View {
     @Binding var editing: Wake?
     @State private var pending:Wake?
     var body:some View {
-        VStack(alignment:.leading,spacing:10) {
-            SleepCard()
+        TimelineView(.everyMinute) { tick in
+            alarmList(at: tick.date)
+        }
+    }
+
+    private func alarmList(at now: Date) -> some View {
+        let nextID = AlarmManager.shared.authorizationState == .authorized
+            ? store.data.nextScheduledID(at: now, activities: store.activities) : nil
+        return VStack(alignment:.leading,spacing:12) {
+            SleepCard(now: now, isNext: nextID != nil && nextID == store.data.sleepPlan?.wake.id)
             if let error = store.alarmMessage {
                 Text(error).font(.subheadline)
                 if AlarmManager.shared.authorizationState == .denied {
@@ -469,30 +518,41 @@ struct Alarms: View {
                 Text("My alarms").font(.subheadline.weight(.semibold)).foregroundStyle(dim)
                     .padding(.top,4).accessibilityAddTraits(.isHeader)
             } else {
-                EmptyToolList(symbol:"alarm",title:"No other alarms",hint:"Tap Add to set a one-time or repeating alarm.")
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("My alarms", systemImage: "alarm").font(.headline).foregroundStyle(Color.curranDetail)
+                    Text("Set a local alarm or choose a city to see when it will ring here.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    Button { editing = Wake() } label: {
+                        Label("Add alarm", systemImage: "plus").frame(maxWidth: .infinity, minHeight: 32)
+                    }.tripButtonStyle(primary: true).disabled(store.alarmBusy || store.storageError)
+                }.padding(16)
+                    .background(TripCardBackground(accent: .curranAccent, surface: Color.curranSurface))
             }
             ForEach(store.data.alarms ?? []) { alarm in
                 HStack {
                     Button { editing = alarm } label: {
                         VStack(alignment:.leading,spacing:4) {
-                            Text(alarm.name).font(.headline).lineLimit(1)
-                            if let zoneName = alarm.zoneName {
+                            if alarm.id == nextID { NextAlarmBadge() }
+                            Text(alarm.name).font(.headline).lineLimit(2)
+                            if let fixed = alarm.fixedDate, let zone = alarm.zone {
+                                Text("\(alarm.zoneName ?? zone.identifier) · \(AlarmTimeLabels.day(fixed, in: zone))")
+                                    .font(.subheadline).foregroundStyle(colors.text)
+                            } else if let zoneName = alarm.zoneName {
                                 Text(zoneName).font(.subheadline).foregroundStyle(colors.text)
                             }
                             Text(clockText(alarm.date,Wake.wheelZone,clock.use24)).digits(37)
                                 .foregroundStyle(alarm.enabled ? ink:dim)
-                            if let fixed = alarm.fixedDate, let zone = alarm.zone {
-                                Text(AlarmTimeLabels.day(fixed, in: zone)).font(.subheadline)
+                            if let fixed = alarm.fixedDate, alarm.zone != nil {
                                 Text(AlarmTimeLabels.local(fixed, use24: clock.use24, in: deviceZone))
-                                    .font(.subheadline.weight(.medium)).foregroundStyle(colors.text)
+                                    .font(.subheadline.weight(.semibold)).foregroundStyle(Color.curranDetail)
                             }
-                            TimelineView(.periodic(from:.now,by:30)) { tick in
+                            Group {
                                 if AlarmManager.shared.authorizationState != .authorized && alarm.enabled {
                                     Text("Permission required")
                                 } else if let status = store.activityLabel(for: alarm) {
                                     Text(status)
-                                } else if let next = alarm.next(tick.date) {
-                                    Text(alarm.summary+" · In "+Wake.countdown(to:next,from:tick.date))
+                                } else if let next = alarm.next(now) {
+                                    Text(alarm.summary+" · In "+Wake.countdown(to:next,from:now))
                                 } else { Text(alarm.summary) }
                             }.font(.caption).foregroundStyle(dim)
                         }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())

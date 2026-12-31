@@ -13,8 +13,8 @@ struct Look {
         return Color(red:Double(n>>16)/255,green:Double((n>>8)&255)/255,blue:Double(n&255)/255)
     }
 }
-var milk:Color { Look.adaptive(0xF6F8FA,0x1D2227) }
-var paper:Color { Look.adaptive(0xFFFFFF,0x101111) }
+var milk:Color { .curranSurface }
+var paper:Color { .curranBackground }
 var ink:Color { Look.adaptive(0x2A2826,0xFAFAF9) }
 var dim:Color { Look.adaptive(0x635F5B,0xC7C5C2) }
 var ruleColor:Color { ink.opacity(0.13) }
@@ -27,6 +27,8 @@ struct CalicoColors {
     var accent:Color { Look.adaptive(light,dark) }
     private var isSky:Bool { name == Self.skyBlue.name }
     var switchTint:Color {
+        if name == Self.beach.name { return Look.adaptive(0x008B83,0x00847E) }
+        if name == Self.forest.name { return Look.adaptive(0x287451,0x36825B) }
         if isSky { return Look.adaptive(0x2486BB,0x2784B6) }
         return name == "Black/White" ? Look.adaptive(light,0x777B7D):accent
     }
@@ -40,9 +42,15 @@ struct CalicoColors {
         if name == "Black/White" { return Look.adaptive(0xFFFFFF,0x191B1B) }
         return .white
     }
+    static let beach = CalicoColors(name:"Beach",light:0xF45765,dark:0xFF9A9D,
+        text:.curranAccent,button:.curranButton)
+    static let forest = CalicoColors(name:"Forest",light:0x287451,dark:0xA4DDB6,
+        text:Look.adaptive(0x205D43,0xA4DDB6),button:Look.rgb(0x205D43))
     static let skyBlue = CalicoColors(name:"Sky Blue",light:0x43B3ED,dark:0x7ACEFF,
         text:Look.adaptive(0x075E8C,0x90D8FF),button:Look.adaptive(0x92D8FF,0x82D1FF))
     static let options:[CalicoColors] = [
+        beach,
+        forest,
         CalicoColors(name:"Black/White",light:0x232525,dark:0xF7F7F5,text:Look.adaptive(0x222423,0xFFFFFF),button:Look.adaptive(0x232525,0xF7F7F5)),
         CalicoColors(name:"Green",light:0x08BFBC,dark:0x4BD7CE,text:Look.adaptive(0x006B69,0x78E9DF),button:Look.adaptive(0x006461,0x006F6B)),
         CalicoColors(name:"Red",light:0xE03943,dark:0xFF7176,text:Look.adaptive(0xAE202C,0xFF989C),button:Look.adaptive(0xAD2032,0xB32638)),
@@ -53,13 +61,14 @@ struct CalicoColors {
         skyBlue,
     ]
     static func named(_ name:String?) -> CalicoColors {
-        guard let name, name != "Light Blue" else { return skyBlue }
-        return options.first { $0.name == name } ?? skyBlue
+        guard let name else { return beach }
+        if name == "Light Blue" { return skyBlue }
+        return options.first { $0.name == name } ?? beach
     }
 }
 
 private struct CalicoColorKey:EnvironmentKey {
-    static let defaultValue = CalicoColors.skyBlue
+    static let defaultValue = CalicoColors.beach
 }
 extension EnvironmentValues {
     var calicoColors:CalicoColors {
@@ -78,7 +87,7 @@ struct AccentChooser:View {
                 Spacer()
                 Text(colors.name).font(.subheadline).foregroundStyle(dim)
             }
-            HStack(spacing:0) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 0)], spacing: 4) {
                 ForEach(CalicoColors.options,id:\.name) { choice in
                     let selected = choice.name == colors.name
                     Button {

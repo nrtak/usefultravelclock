@@ -1,5 +1,26 @@
 import SwiftUI
 
+// A preview exchanges two visible positions without writing the user's saved order.
+struct WorldCityPreview {
+    let destination: City?
+    let others: [City]
+    let previewing: Bool
+
+    init(destination: City?, others: [City], selectedID: String?) {
+        guard let destination, let selectedID, let index = others.firstIndex(where: { $0.id == selectedID }) else {
+            self.destination = destination
+            self.others = others
+            previewing = false
+            return
+        }
+        self.destination = others[index]
+        var rows = others
+        rows[index] = destination
+        self.others = rows
+        previewing = true
+    }
+}
+
 enum HomeSection: String, CaseIterable, Identifiable {
     case clocks, cities
     var id: Self { self }

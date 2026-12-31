@@ -3,8 +3,8 @@ import SwiftUI
 struct HomeClockPair: View {
     @EnvironmentObject private var clock: UsefulTravelClockStore
     @Environment(\.dynamicTypeSize) private var typeSize
-    @AppStorage("trip-home-color") private var homeColor = "EAF4ED"
-    @AppStorage("trip-destination-color") private var destinationColor = "EAF1FC"
+    @AppStorage("trip-home-color") private var homeColor = "D9F6EC"
+    @AppStorage("trip-destination-color") private var destinationColor = "FFF9E6"
     @ScaledMetric(relativeTo: .largeTitle) private var periodSize: CGFloat = 20
     let date: Date
     let destination: City?
@@ -23,7 +23,7 @@ struct HomeClockPair: View {
         .overlay {
             if comparing {
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .strokeBorder(Color.orange, lineWidth: 2).allowsHitTesting(false).accessibilityHidden(true)
+                    .strokeBorder(Look.rgb(0xF56B72), lineWidth: 2).allowsHitTesting(false).accessibilityHidden(true)
             }
         }
     }
@@ -128,15 +128,15 @@ struct HomeClockPalette {
 
     static func at(_ instant: Date, zone: String?) -> Self {
         guard let zone, let timeZone = TimeZone(identifier: zone) else {
-            return Self("F3F4F6", "E4E8EC", .light, light: "475365", dark: "D0D8E2")
+            return Self("FAF7EF", "EAE3D7", .light, light: "625445", dark: "ECE2D4")
         }
         let hour = Calendar(identifier: .gregorian).dateComponents(in: timeZone, from: instant).hour ?? 0
         switch TimeEngine.dayPhase(Double(hour)) {
-        case .day:       return Self("FFF4D9", "FFD598", .light, light: "79470F", dark: "FFDC91")
-        case .afternoon: return Self("EEF7FC", "C8E4F2", .light, light: "24536F", dark: "A7DEFB")
-        case .dusk:      return Self("FCEFE8", "F0CBBD", .light, light: "7F3E30", dark: "FFD0BD")
-        case .evening:   return Self("14264E", "554F88", .dark, light: "514776", dark: "E0D5FF")
-        case .night:     return Self("1A3357", "0F1C36", .dark, light: "324F7A", dark: "BFD9FF")
+        case .day:       return Self("EBFFF4", "9DECE0", .light, light: "085956", dark: "C9FFEE")
+        case .afternoon: return Self("FFF1B2", "FFD586", .light, light: "71411B", dark: "FFE0AD")
+        case .dusk:      return Self("FFEABC", "FFAEA7", .light, light: "79313F", dark: "FFD0BD")
+        case .evening:   return Self("49365E", "97516D", .dark, light: "713F3A", dark: "FFE1DA")
+        case .night:     return Self("25474F", "172C3D", .dark, light: "135B5C", dark: "B2F9EA")
         }
     }
 }

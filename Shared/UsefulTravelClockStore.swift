@@ -174,8 +174,9 @@ final class UsefulTravelClockStore: ObservableObject {
         cityIDs.compactMap { id in allCities.first { $0.id == id } }
     }
 
-    // Primary Home/Destination clocks are drawn separately by the dashboard.
-    func comparisonCities(destinationID: String) -> [City] {
+    // Only filter out the pair when the dashboard actually displays it.
+    func comparisonCities(destinationID: String?) -> [City] {
+        guard let destinationID else { return selectedCities }
         var seen = Set<String>()
         return selectedCities.filter {
             $0.id != destinationID && (homeMode != .manual || $0.id != homeCityID) && seen.insert($0.id).inserted
@@ -183,14 +184,16 @@ final class UsefulTravelClockStore: ObservableObject {
     }
 
     @discardableResult
-    func replaceComparisonCity(_ id: String, with replacement: String, destinationID: String) -> Bool {
+    func replaceComparisonCity(_ id: String, with replacement: String, destinationID: String?) -> Bool {
+        // Editing the list alone must not change the hidden Home clock or its offsets.
+        guard let destinationID else { return replaceCity(id, with: replacement, updateHome: false) }
         guard comparisonCities(destinationID: destinationID).contains(where: { $0.id == id }),
               replacement != destinationID, homeMode != .manual || replacement != homeCityID else { return false }
         return replaceCity(id, with: replacement)
     }
 
     @discardableResult
-    func moveComparisonCity(_ id: String, to target: String, destinationID: String) -> Bool {
+    func moveComparisonCity(_ id: String, to target: String, destinationID: String?) -> Bool {
         var visible = comparisonCities(destinationID: destinationID).map(\.id)
         guard let from = visible.firstIndex(of: id), let to = visible.firstIndex(of: target), from != to else { return false }
         let movable = Set(visible)
@@ -234,7 +237,7 @@ final class UsefulTravelClockStore: ObservableObject {
         }
     }
 
-    @discardableResult func replaceCity(_ id: String, with replacement: String) -> Bool {
+    @discardableResult func replaceCity(_ id: String, with replacement: String, updateHome: Bool = true) -> Bool {
         guard replacement != id, !cityIDs.contains(replacement),
               allCities.contains(where: { $0.id == replacement }),
               let index = cityIDs.firstIndex(of: id) else { return false }
@@ -243,7 +246,7 @@ final class UsefulTravelClockStore: ObservableObject {
         if favoriteIDs.contains(id) {
             favoriteIDs.removeAll { $0 == id }; favoriteIDs.append(replacement)
         }
-        if homeCityID == id { homeCityID = replacement }
+        if updateHome && homeCityID == id { homeCityID = replacement }
         cityIDs[index] = replacement
         }
         return true

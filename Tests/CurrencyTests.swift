@@ -162,7 +162,7 @@ final class CurrencyTests: XCTestCase {
     }
 
     @MainActor
-    func testCopyMatchesTargetBeforeAndAfterSwapping() throws {
+    func testCopyFollowsResultBeforeAndAfterSwapping() throws {
         let suite = "CurrencyCopy-\(UUID().uuidString)"
         let preferences = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { preferences.removePersistentDomain(forName: suite) }
@@ -171,11 +171,16 @@ final class CurrencyTests: XCTestCase {
         store.target = "USD"
         let raw = ItemAmounts.editable(try XCTUnwrap(Decimal(string: "12345.6789")))
         store.edit(raw, side: .target)
-        XCTAssertEqual(store.copyableTarget, Currency.named("USD").symbol + " " + Amount.groupedInput(raw) + " USD")
+        XCTAssertEqual(store.fieldText(for: .target, focused: false), Amount.groupedInput(raw))
+        let eur = Currency.named("EUR").symbol + " " + store.fieldText(for: .source, focused: false) + " EUR"
+        XCTAssertEqual(store.copyableResult, eur)
         store.swap()
-        XCTAssertEqual(store.copyableTarget, Currency.named("EUR").symbol + " " + store.fieldText(for: .target, focused: false) + " EUR")
+        XCTAssertEqual(store.fieldText(for: .source, focused: false), Amount.groupedInput(raw))
+        XCTAssertEqual(store.copyableResult, eur)
+        store.edit("15", side: .target)
+        XCTAssertEqual(store.copyableResult, Currency.named("USD").symbol + " " + store.fieldText(for: .source, focused: false) + " USD")
         store.edit("", side: .target)
-        XCTAssertNil(store.copyableTarget)
+        XCTAssertNil(store.copyableResult)
     }
 
     func testRoundingForCurrencyMinorUnits() {

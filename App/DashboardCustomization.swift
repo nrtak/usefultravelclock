@@ -112,7 +112,7 @@ struct DashboardTabEditor: View {
                             Image(systemName: item.symbol).font(.title2)
                             Text(item.title).font(.subheadline.weight(.semibold))
                         }.frame(maxWidth: .infinity, minHeight: 64)
-                            .foregroundStyle(selection == item.rawValue ? Color.blue : Color.primary)
+                            .foregroundStyle(selection == item.rawValue ? Color.curranAccent : Color.primary)
                             .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
                     }.buttonStyle(.plain)
                     .overlay(alignment: .topLeading) {

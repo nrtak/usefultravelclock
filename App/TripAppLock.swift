@@ -65,7 +65,7 @@ struct TripAppLockGate<Content: View>: View {
                 content()
             } else {
                 VStack(spacing: 18) {
-                    Image(systemName: "lock.fill").font(.largeTitle).foregroundStyle(.blue)
+                    Image(systemName: "lock.fill").font(.largeTitle).foregroundStyle(Color.curranAccent)
                     Text("Curran is locked").font(.title2.weight(.semibold))
                     Button { Task { await lock.authenticate() } } label: {
                         Label("Unlock", systemImage: "lock.open").frame(minWidth: 120, minHeight: 44)

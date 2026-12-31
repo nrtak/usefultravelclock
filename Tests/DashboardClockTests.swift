@@ -56,6 +56,22 @@ final class DashboardClockTests: XCTestCase {
         XCTAssertEqual(store.comparisonCities(destinationID: "tyo").map(\.id), ["nyc", "lon", "mel", "sfo", "dxb", "sin", "ber", "syd", "mil"])
     }
 
+    @MainActor func testListOnlyLayoutCanSeeAndEditAllSavedCities() {
+        let suite = "comparison." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = UsefulTravelClockStore(defaults: defaults)
+        store.homeMode = .manual
+        store.homeCityID = "nyc"
+        store.cityIDs = ["nyc", "lon", "tyo"]
+        XCTAssertEqual(store.comparisonCities(destinationID: nil).map(\.id), ["nyc", "lon", "tyo"])
+        XCTAssertTrue(store.moveComparisonCity("tyo", to: "nyc", destinationID: nil))
+        XCTAssertEqual(store.cityIDs, ["tyo", "nyc", "lon"])
+        XCTAssertTrue(store.replaceComparisonCity("nyc", with: "mel", destinationID: nil))
+        XCTAssertEqual(store.homeCityID, "nyc")
+        XCTAssertEqual(store.comparisonCities(destinationID: "tyo").map(\.id), ["mel", "lon"])
+    }
+
     @MainActor func testReplacementCannotHideCityBehindPrimaryClocks() {
         let suite = "comparison." + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!

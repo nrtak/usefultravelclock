@@ -6,6 +6,70 @@ final class CityAlarmTests: XCTestCase {
         try XCTUnwrap(ISO8601DateFormatter().date(from: iso))
     }
 
+    func testPreviewPreservesCityOrderAndResetsIfCityDisappears() {
+        let tokyo = City(id: "tyo", name: "Tokyo", country: "Japan", timeZoneID: "Asia/Tokyo")
+        let london = City(id: "lon", name: "London", country: "UK", timeZoneID: "Europe/London")
+        let paris = City(id: "par", name: "Paris", country: "France", timeZoneID: "Europe/Paris")
+        let saved = [london, paris]
+        let preview = WorldCityPreview(destination: tokyo, others: saved, selectedID: paris.id)
+        XCTAssertEqual(preview.destination, paris)
+        XCTAssertEqual(preview.others, [london, tokyo])
+        XCTAssertEqual(saved, [london, paris])
+        let restored = WorldCityPreview(destination: tokyo, others: [london], selectedID: paris.id)
+        XCTAssertFalse(restored.previewing)
+        XCTAssertEqual(restored.destination, tokyo)
+        XCTAssertEqual(restored.others, [london])
+    }
+
+    func testComparisonDraftUsesDisplayedCityMinute() throws {
+        let tokyo = City(id: "tyo", name: "Tokyo", country: "Japan", timeZoneID: "Asia/Tokyo")
+        let instant = try utc("2026-12-14T08:00:42Z")
+        let draft = try XCTUnwrap(Wake.comparisonDraft(for: tokyo, at: instant))
+        XCTAssertEqual(draft.hour, 17)
+        XCTAssertEqual(draft.minute, 0)
+        XCTAssertEqual(draft.zoneName, "Tokyo")
+        XCTAssertEqual(draft.zoneID, tokyo.timeZoneID)
+        XCTAssertTrue(draft.weekdays.isEmpty)
+        XCTAssertEqual(draft.fixedDate, try utc("2026-12-14T08:00:00Z"))
+        let invalid = City(id: "test", name: "Test", country: "", timeZoneID: "Invalid/Zone")
+        XCTAssertNil(Wake.comparisonDraft(for: invalid, at: instant))
+    }
+
+    func testComparisonDraftKeepsBothOccurrencesOfRepeatedHour() throws {
+        let city = City(id: "nyc", name: "New York", country: "USA", timeZoneID: "America/New_York")
+        let now = try utc("2026-11-01T04:00:00Z")
+        for iso in ["2026-11-01T05:30:00Z", "2026-11-01T06:30:00Z"] {
+            let occurrence = try utc(iso)
+            var draft = try XCTUnwrap(Wake.comparisonDraft(for: city, at: occurrence))
+            XCTAssertEqual(draft.hour, 1)
+            XCTAssertEqual(draft.minute, 30)
+            XCTAssertEqual(draft.cityOccurrence(after: now, on: draft.fixedDate), occurrence)
+            draft.minute = 35
+            XCTAssertEqual(draft.cityOccurrence(after: now, on: draft.fixedDate), occurrence.addingTimeInterval(300))
+            draft.minute = 15
+            XCTAssertEqual(draft.cityOccurrence(after: now, on: draft.fixedDate), occurrence.addingTimeInterval(-900))
+            let nextDay = try utc("2026-11-02T12:00:00Z")
+            XCTAssertEqual(draft.cityOccurrence(after: now, on: nextDay), try utc("2026-11-02T06:15:00Z"))
+        }
+    }
+
+    func testNextAlarmIncludesSleepAndExcludesInactiveOrUnconfirmedAlarms() throws {
+        let now = try utc("2026-12-14T04:00:00Z")
+        let calendar = Wake.calendar(in: Wake.wheelZone)
+        var sleep = SleepPlan()
+        sleep.wake = Wake(hour: 6)
+        let later = Wake(hour: 7)
+        let earlier = Wake(hour: 5)
+        let off = Wake(hour: 4, minute: 15, enabled: false)
+        let data = CalicoData(alarms: [later, earlier, off], sleepPlan: sleep)
+        var states: [UUID: AlarmActivity] = [later.id: .scheduled, earlier.id: .snoozed,
+                                           off.id: .scheduled, sleep.wake.id: .scheduled]
+        XCTAssertEqual(data.nextScheduledID(at: now, activities: states, calendar: calendar), sleep.wake.id)
+        states[earlier.id] = .scheduled
+        XCTAssertEqual(data.nextScheduledID(at: now, activities: states, calendar: calendar), earlier.id)
+        XCTAssertNil(data.nextScheduledID(at: now, activities: [:], calendar: calendar))
+    }
+
     func testTokyoAtFiveUsesLosAngelesDateAndSeason() throws {
         let la = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
         var call = Wake(name: "Call Japan", hour: 17, minute: 0)
