@@ -6,7 +6,7 @@ final class DashboardCustomizationTests: XCTestCase {
         XCTAssertEqual(DashboardTab.decode(DashboardTab.defaults).map(\.title), ["Currency", "Clocks", "Alarms"])
         XCTAssertEqual(DashboardTab.decode("3").first?.symbol, "clock")
         XCTAssertEqual(CurrencyMode.allCases.map(\.rawValue), ["Convert", "Add prices", "Scan"])
-        XCTAssertEqual(ClockMode.allCases.map(\.rawValue), ["Local", "World"])
+        XCTAssertEqual(HomeSection.decode(HomeSection.defaults), [.clocks, .cities])
     }
 
     func testRetiredIDsNeverOpenADifferentTool() {

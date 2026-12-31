@@ -7,7 +7,7 @@ struct TravelDashboard: View {
     @EnvironmentObject private var clock: UsefulTravelClockStore
     @StateObject private var savedConversions = SavedConversions()
     @EnvironmentObject private var calico: CalicoStore
-    @AppStorage("timi-clock-mode") private var clockMode = ClockMode.local
+    @State private var showingFullScreenClock = false
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("travel-destination") private var destinationID = "tyo"
@@ -106,13 +106,12 @@ struct TravelDashboard: View {
             if value == .inactive { comparison.interruptInteractions() }
             if value == .active { comparison.expireIfNeeded() }
         }
-        .onChange(of: clockMode) { _, _ in resetComparison() }
         .onChange(of: savedHomeSections) { _, _ in resetComparison() }
         .onChange(of: editingCities) { _, editing in if editing { comparison.preview(nil) } }
-        .fullScreenCover(item: $calico.stage) { mode in ClockStage(bedside: mode == .bedside) }
+        .fullScreenCover(isPresented: $showingFullScreenClock) { ClockStage() }
         .task(id: phase) {
             guard phase == .active else {
-                if phase == .background { calico.stage = nil }
+                if phase == .background { showingFullScreenClock = false }
                 return
             }
             calico.retryStorage()
@@ -138,15 +137,7 @@ struct TravelDashboard: View {
             Group {
                 switch item {
                 case .home:
-                    VStack(spacing: 0) {
-                        TripModeBar(modes: ClockMode.allCases, selection: clockMode) { clockMode = $0 }
-                            .padding(.horizontal, 12).padding(.top, 6)
-                        if clockMode == .world {
-                            homeClocks
-                        } else if selectedTab == item.rawValue && phase != .background && calico.stage == nil {
-                            LocalClockDashboard(active: active)
-                        }
-                    }
+                    homeClocks
                 case .currency:
                     CurrencyConverterView(store: currency, saved: savedConversions, active: active) {
                         showingSaved = true
@@ -164,6 +155,16 @@ struct TravelDashboard: View {
             .navigationTitle(item.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if item == .home {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { showingFullScreenClock = true } label: {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        }
+                        .tripToolbarButtonStyle()
+                        .accessibilityLabel("Full-screen clock")
+                        .accessibilityHint("Shows the current time on this iPhone. Bedside mode is available there.")
+                    }
+                }
                 if item == .currency {
                     ToolbarItem(placement: .topBarLeading) {
                         Button { showingSaved = true } label: {
@@ -178,7 +179,7 @@ struct TravelDashboard: View {
             }
         }
     }
-    private var hasModal: Bool { calico.stage != nil || picker != nil || comparisonAlarm != nil || showingSaved || settings || customizingHome || customizingTabs }
+    private var hasModal: Bool { showingFullScreenClock || picker != nil || comparisonAlarm != nil || showingSaved || settings || customizingHome || customizingTabs }
     private var cityPicker: some View {
         TripCityPicker { city in
             if picker == "home" {

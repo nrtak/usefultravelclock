@@ -378,18 +378,16 @@ struct ClockAppearanceSettings: View {
     }
 }
 
-struct ClockStage:View {
+struct ClockStage: View {
+    @EnvironmentObject private var store: CalicoStore
     @EnvironmentObject private var clock: UsefulTravelClockStore
     @Environment(\.scenePhase) private var phase
     @Environment(\.dismiss) private var dismiss
     @State private var controls = true
     @State private var reset = UUID()
     @AppStorage("clockBedsideBrightness") private var brightness = 0.45
-    @State var bedside:Bool
+    @State private var bedside = false
     @State private var ambient = false
-    init(bedside:Bool) {
-        _bedside = State(initialValue:bedside)
-    }
     var body:some View {
         GeometryReader { geo in
             ZStack {
@@ -410,6 +408,12 @@ struct ClockStage:View {
                     }
                 }.frame(maxWidth:.infinity,maxHeight:.infinity).contentShape(Rectangle())
                  .onTapGesture { controls.toggle(); reset = UUID() }
+                 .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { gesture in
+                     let delta = gesture.translation
+                     guard !bedside, !ambient, abs(delta.width) > max(36, abs(delta.height) * 1.35) else { return }
+                     store.stepFace()
+                     reset = UUID()
+                 })
                  .accessibilityAction(named:"Show controls") { controls = true; reset = UUID() }
                 if controls {
                     VStack {

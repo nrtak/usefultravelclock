@@ -24,9 +24,8 @@ final class HomeLayoutTests: XCTestCase {
         // one tall control mask a collapsed row, and depended on a retired tab.
         for size in [DynamicTypeSize.large, .xxLarge, .accessibility5] {
             let modes = TripModeBar(modes: CurrencyMode.allCases, selection: .scan) { _ in }
-            let clocks = TripModeBar(modes: ClockMode.allCases, selection: .world) { _ in }
             let actions = ScanActions(paused: false, busy: false, togglePause: {}, restart: {})
-            for (label, row) in [("Currency", AnyView(modes)), ("Clocks", AnyView(clocks)), ("Scan", AnyView(actions))] {
+            for (label, row) in [("Currency", AnyView(modes)), ("Scan", AnyView(actions))] {
                 let controls = row.environment(\.dynamicTypeSize, size).environment(\.colorScheme, .dark)
                 let controller = UIHostingController(rootView: controls)
                 let measured = controller.sizeThatFits(in: CGSize(width: 272, height: 2200))

@@ -44,7 +44,6 @@ final class TutorialCaptureTests: XCTestCase {
         standard.set(tokyo.id, forKey: "travel-destination")
         standard.set(HomeSection.defaults, forKey: "trip-clock-home-sections")
         standard.set(DashboardTab.defaults, forKey: "trip-tab-order-v6")
-        standard.set(ClockMode.world.rawValue, forKey: "timi-clock-mode")
         let calico = CalicoStore(file: temporary.appendingPathComponent("calico.json"))
         TripConnectionStore.shared.setTutorialOffline(true)
         let lock = TripAppLock(defaults: preferences)
@@ -91,8 +90,9 @@ final class TutorialCaptureTests: XCTestCase {
         try await screen("24-app-guide", NavigationStack { TripGettingStartedView() })
         try await screen("25-privacy-support", NavigationStack { TripPrivacySupportView() })
         try await screen("26-guide-largest-text", NavigationStack { TripGettingStartedView() }.environment(\.dynamicTypeSize, .accessibility5))
-        standard.set(ClockMode.local.rawValue, forKey: "timi-clock-mode")
-        try await screen("27-local-clock", dashboard(tab: .home))
+        // A retained Local preference must no longer override the unified Clocks tab.
+        standard.set("Local", forKey: "timi-clock-mode")
+        try await screen("27-upgraded-clocks", dashboard(tab: .home))
         if #available(iOS 26.0, *) {
             try await screen("28-alarms", dashboard(tab: .alarms))
             var japan = Wake(name: "Call Japan", hour: 17, minute: 0)
@@ -100,7 +100,6 @@ final class TutorialCaptureTests: XCTestCase {
             japan.zoneName = "Tokyo"
             try await screen("28-city-alarm", AlarmEditor(draft: japan))
         }
-        standard.set(ClockMode.world.rawValue, forKey: "timi-clock-mode")
         try await screen("29-time-large-text", dashboard(tab: .home).environment(\.dynamicTypeSize, .accessibility3))
         try await screen("30-time-dark", dashboard(tab: .home).environment(\.colorScheme, .dark))
         try await screen("31-time-largest-text", dashboard(tab: .home).environment(\.dynamicTypeSize, .accessibility5))

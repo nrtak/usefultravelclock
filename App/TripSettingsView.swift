@@ -42,8 +42,8 @@ struct TripSettingsView: View {
                     NavigationLink { DashboardTabSettings() } label: { Label("Bottom tabs", systemImage: "square.grid.2x2") }
                 } label: { Label("Appearance", systemImage: "paintpalette") }
                 DisclosureGroup {
-                    NavigationLink { Form { ClockAppearanceSettings() }.navigationTitle("Local clock") } label: {
-                        Label("Local clock face", systemImage: "clock")
+                    NavigationLink { Form { ClockAppearanceSettings() }.navigationTitle("Full-screen clock") } label: {
+                        Label("Full-screen clock face", systemImage: "clock")
                     }
                     if #available(iOS 26.0, *) {
                         Toggle("Confirm disabling repeating alarms", isOn: Binding(
@@ -52,11 +52,11 @@ struct TripSettingsView: View {
                         ))
                     }
                     NavigationLink { HomeLayoutList(savedSections: $homeSections) } label: {
-                        Label("World clock layout", systemImage: "rectangle.3.group")
+                        Label("Clock layout", systemImage: "rectangle.3.group")
                     }
                     Toggle("24-hour time", isOn: $clock.use24)
-                    Toggle("World analog clocks", isOn: $clock.showAnalog)
-                    Toggle("World clock dates", isOn: $clock.showDate)
+                    Toggle("Analog clocks", isOn: $clock.showAnalog)
+                    Toggle("Show dates", isOn: $clock.showDate)
                     Toggle("Day of the week", isOn: $clock.showWeekday)
                     Toggle("Time difference", isOn: $clock.showDifference)
                     Picker("Home location", selection: $clock.homeMode) {
