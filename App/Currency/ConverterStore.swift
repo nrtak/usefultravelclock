@@ -1,7 +1,10 @@
 import Foundation
 import SwiftUI
 
-enum AmountSide: String { case source, target }
+enum AmountSide: String, Identifiable {
+    case source, target
+    var id: String { rawValue }
+}
 
 @MainActor
 final class ConverterStore: ObservableObject {

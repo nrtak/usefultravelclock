@@ -1,8 +1,6 @@
 import SwiftUI
 import UIKit
 
-private enum PickerSide: String, Identifiable { case source, target; var id: String { rawValue } }
-
 enum CurrencyMode: String, CaseIterable {
     case convert = "Convert", prices = "Add prices", scan = "Scan"
 }
@@ -17,7 +15,7 @@ struct CurrencyConverterView: View {
     let active: Bool
     let openSaved: () -> Void
     @State private var mode: CurrencyMode = .convert
-    @State private var picker: PickerSide?
+    @State private var picker: AmountSide?
     @State private var draft: SavedConversion?
     @State private var copiedAmount = false
     @AppStorage("trip-currency-color") private var boxColor = "F6FFFC"
@@ -201,7 +199,7 @@ struct CurrencyConverterView: View {
         }.font(.footnote).foregroundStyle(.secondary).padding(.top, 4)
     }
 
-    private func currencyButton(_ code: String, side: PickerSide) -> some View {
+    private func currencyButton(_ code: String, side: AmountSide) -> some View {
         Button { editingSide = nil; picker = side } label: {
             (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 12))) {
                 HStack(spacing: 5) {
